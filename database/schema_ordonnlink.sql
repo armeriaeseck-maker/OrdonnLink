@@ -62,3 +62,35 @@ CREATE TABLE `medecin` (
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4
   COLLATE=utf8mb4_0900_ai_ci;
+
+  -- ============================================================
+-- 3. TABLE PATIENT
+-- ============================================================
+
+CREATE TABLE `patient` (
+    `idPatient` INT NOT NULL AUTO_INCREMENT,
+    `nom` VARCHAR(255) NOT NULL,
+    `prenom` VARCHAR(255) NOT NULL,
+    `numeroSecuriteSociale` VARCHAR(255) NOT NULL,
+    `dateNaissance` DATE NOT NULL,
+    `adresse` VARCHAR(255) DEFAULT NULL,
+    `telephone` VARCHAR(255) DEFAULT NULL,
+    `idUtilisateur` INT NOT NULL,
+
+    CONSTRAINT `pk_patient`
+        PRIMARY KEY (`idPatient`),
+
+    CONSTRAINT `uq_patient_numero_securite_sociale`
+        UNIQUE (`numeroSecuriteSociale`),
+
+    CONSTRAINT `uq_patient_utilisateur`
+        UNIQUE (`idUtilisateur`),
+
+    CONSTRAINT `fk_patient_utilisateur`
+        FOREIGN KEY (`idUtilisateur`)
+        REFERENCES `utilisateur` (`idUtilisateur`)
+        ON DELETE NO ACTION
+        ON UPDATE NO ACTION
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4
+  COLLATE=utf8mb4_0900_ai_ci;
