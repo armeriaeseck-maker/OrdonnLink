@@ -187,3 +187,62 @@ CREATE TABLE `ordonnance` (
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4
   COLLATE=utf8mb4_0900_ai_ci;
+
+-- ============================================================
+-- 7. TABLE PRESCRIPTION
+-- ============================================================
+
+CREATE TABLE `prescription` (
+    `idPrescription` INT NOT NULL AUTO_INCREMENT,
+    `nomMedicament` VARCHAR(255) NOT NULL,
+    `dosage` VARCHAR(255) NOT NULL,
+    `posologie` VARCHAR(255) NOT NULL,
+    `dureeTraitement` VARCHAR(255) NOT NULL,
+    `quantite` INT NOT NULL,
+    `instruction` VARCHAR(255) NOT NULL,
+    `fk_Ordonnance` INT NOT NULL,
+
+    CONSTRAINT `pk_prescription`
+        PRIMARY KEY (`idPrescription`),
+
+    CONSTRAINT `fk_prescription_ordonnance`
+        FOREIGN KEY (`fk_Ordonnance`)
+        REFERENCES `ordonnance` (`idOrdonnance`)
+        ON DELETE NO ACTION
+        ON UPDATE NO ACTION
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4
+  COLLATE=utf8mb4_0900_ai_ci;
+
+-- ============================================================
+-- 8. TABLE DELIVRANCE
+-- ============================================================
+
+CREATE TABLE `delivrance` (
+    `idDelivrance` INT NOT NULL AUTO_INCREMENT,
+    `dateDelivrance` DATETIME NOT NULL,
+    `statut` VARCHAR(255) NOT NULL,
+    `commentaire` VARCHAR(255) DEFAULT NULL,
+    `fk_Pharmacien` INT NOT NULL,
+    `fk_Ordonnance` INT NOT NULL,
+
+    CONSTRAINT `pk_delivrance`
+        PRIMARY KEY (`idDelivrance`),
+
+    CONSTRAINT `uq_delivrance_ordonnance`
+        UNIQUE (`fk_Ordonnance`),
+
+    CONSTRAINT `fk_delivrance_pharmacien`
+        FOREIGN KEY (`fk_Pharmacien`)
+        REFERENCES `pharmacien` (`idPharmacien`)
+        ON DELETE NO ACTION
+        ON UPDATE NO ACTION,
+
+    CONSTRAINT `fk_delivrance_ordonnance`
+        FOREIGN KEY (`fk_Ordonnance`)
+        REFERENCES `ordonnance` (`idOrdonnance`)
+        ON DELETE NO ACTION
+        ON UPDATE NO ACTION
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4
+  COLLATE=utf8mb4_0900_ai_ci;
