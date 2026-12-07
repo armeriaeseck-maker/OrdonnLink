@@ -151,3 +151,39 @@ CREATE TABLE `administrateur` (
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4
   COLLATE=utf8mb4_0900_ai_ci;
+
+-- ============================================================
+-- 6. TABLE ORDONNANCE
+-- ============================================================
+
+CREATE TABLE `ordonnance` (
+    `idOrdonnance` INT NOT NULL AUTO_INCREMENT,
+    `dateCreation` DATETIME NOT NULL,
+    `statut` VARCHAR(255) NOT NULL,
+    `qrCode` VARCHAR(255) NOT NULL,
+    `dateExpiration` DATE NOT NULL,
+    `fichierPDF` VARCHAR(255) NOT NULL,
+    `diagnostic` VARCHAR(255) NOT NULL,
+    `fk_Patient` INT NOT NULL,
+    `fk_Medecin` INT NOT NULL,
+
+    CONSTRAINT `pk_ordonnance`
+        PRIMARY KEY (`idOrdonnance`),
+
+    CONSTRAINT `uq_ordonnance_qr_code`
+        UNIQUE (`qrCode`),
+
+    CONSTRAINT `fk_ordonnance_patient`
+        FOREIGN KEY (`fk_Patient`)
+        REFERENCES `patient` (`idPatient`)
+        ON DELETE NO ACTION
+        ON UPDATE NO ACTION,
+
+    CONSTRAINT `fk_ordonnance_medecin`
+        FOREIGN KEY (`fk_Medecin`)
+        REFERENCES `medecin` (`idMedecin`)
+        ON DELETE NO ACTION
+        ON UPDATE NO ACTION
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4
+  COLLATE=utf8mb4_0900_ai_ci;
