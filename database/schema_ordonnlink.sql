@@ -126,3 +126,28 @@ CREATE TABLE `pharmacien` (
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4
   COLLATE=utf8mb4_0900_ai_ci;
+
+-- ============================================================
+-- 5. TABLE ADMINISTRATEUR
+-- ============================================================
+
+CREATE TABLE `administrateur` (
+    `idAdministrateur` INT NOT NULL AUTO_INCREMENT,
+    `nom` VARCHAR(255) NOT NULL,
+    `prenom` VARCHAR(255) NOT NULL,
+    `idUtilisateur` INT NOT NULL,
+
+    CONSTRAINT `pk_administrateur`
+        PRIMARY KEY (`idAdministrateur`),
+
+    CONSTRAINT `uq_administrateur_utilisateur`
+        UNIQUE (`idUtilisateur`),
+
+    CONSTRAINT `fk_administrateur_utilisateur`
+        FOREIGN KEY (`idUtilisateur`)
+        REFERENCES `utilisateur` (`idUtilisateur`)
+        ON DELETE NO ACTION
+        ON UPDATE NO ACTION
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4
+  COLLATE=utf8mb4_0900_ai_ci;
