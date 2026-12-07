@@ -4,7 +4,7 @@
 -- MySQL 8.4.3
 -- ============================================================
 
-CREATE DATABASE IF NOT EXISTS `ordonnlink`
+CREATE DATABASE IF NOT EXISTS `ordonnlink_test`
     CHARACTER SET utf8mb4
     COLLATE utf8mb4_0900_ai_ci;
 
@@ -87,6 +87,38 @@ CREATE TABLE `patient` (
         UNIQUE (`idUtilisateur`),
 
     CONSTRAINT `fk_patient_utilisateur`
+        FOREIGN KEY (`idUtilisateur`)
+        REFERENCES `utilisateur` (`idUtilisateur`)
+        ON DELETE NO ACTION
+        ON UPDATE NO ACTION
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4
+  COLLATE=utf8mb4_0900_ai_ci;
+
+ -- ============================================================
+-- 4. TABLE PHARMACIEN
+-- ============================================================
+
+CREATE TABLE `pharmacien` (
+    `idPharmacien` INT NOT NULL AUTO_INCREMENT,
+    `nom` VARCHAR(255) NOT NULL,
+    `prenom` VARCHAR(255) NOT NULL,
+    `numeroOrdre` VARCHAR(255) NOT NULL,
+    `nomPharmacie` VARCHAR(255) NOT NULL,
+    `adressePharmacie` VARCHAR(255) NOT NULL,
+    `telephone` VARCHAR(255) NOT NULL,
+    `idUtilisateur` INT NOT NULL,
+
+    CONSTRAINT `pk_pharmacien`
+        PRIMARY KEY (`idPharmacien`),
+
+    CONSTRAINT `uq_pharmacien_numero_ordre`
+        UNIQUE (`numeroOrdre`),
+
+    CONSTRAINT `uq_pharmacien_utilisateur`
+        UNIQUE (`idUtilisateur`),
+
+    CONSTRAINT `fk_pharmacien_utilisateur`
         FOREIGN KEY (`idUtilisateur`)
         REFERENCES `utilisateur` (`idUtilisateur`)
         ON DELETE NO ACTION
