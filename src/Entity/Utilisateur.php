@@ -81,7 +81,10 @@ class Utilisateur implements UserInterface, PasswordAuthenticatedUserInterface
 
     public function __construct()
     {
-        $this->dateCreation = new \DateTimeImmutable();
+        $this->dateCreation = new \DateTimeImmutable(
+            'now',
+            new \DateTimeZone('Europe/Paris')
+        );
     }
 
     public function getId(): ?int
@@ -193,7 +196,10 @@ class Utilisateur implements UserInterface, PasswordAuthenticatedUserInterface
 
     public function actualiserDerniereConnexion(): static
     {
-        $this->derniereConnexion = new \DateTimeImmutable();
+        $this->derniereConnexion = new \DateTimeImmutable(
+            'now',
+            new \DateTimeZone('Europe/Paris')
+        );
 
         return $this;
     }

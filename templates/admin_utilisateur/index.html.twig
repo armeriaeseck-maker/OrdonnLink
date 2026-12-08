@@ -1,0 +1,101 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}
+  Utilisateurs | OrdonnLink
+{% endblock %}
+
+{% block body %}
+  <main>
+    <h1>Gestion des utilisateurs</h1>
+
+    <p>
+      <a href="{{ path('app_admin_dashboard') }}">Retour au tableau de bord</a>
+    </p>
+
+    {% for message in app.flashes('success') %}
+      <div style="
+                padding: 10px;
+                margin-bottom: 10px;
+                background-color: #d1e7dd;
+                color: #0f5132;
+            ">{{ message }}</div>
+    {% endfor %}
+
+    {% for message in app.flashes('danger') %}
+      <div style="
+                padding: 10px;
+                margin-bottom: 10px;
+                background-color: #f8d7da;
+                color: #842029;
+            ">{{ message }}</div>
+    {% endfor %}
+
+    {% if utilisateurs is empty %}
+      <p>Aucun utilisateur enregistré.</p>
+    {% else %}
+      <table border="1" cellpadding="8">
+        <thead>
+          <tr>
+            <th>Identifiant</th>
+            <th>Email</th>
+            <th>Rôles</th>
+            <th>État</th>
+            <th>Dernière connexion</th>
+            <th>Date de création</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          {% for utilisateur in utilisateurs %}
+            <tr>
+              <td>{{ utilisateur.idUtilisateur }}</td>
+
+              <td>{{ utilisateur.email }}</td>
+
+              <td>{{ utilisateur.roles|join(', ') }}</td>
+
+              <td>
+                {% if utilisateur.actif %}
+                  Actif
+                {% else %}
+                  Désactivé
+                {% endif %}
+              </td>
+
+              <td>
+                {% if utilisateur.derniereConnexion %}
+                  {{ utilisateur.derniereConnexion|date('d/m/Y H:i') }}
+                {% else %}
+                  Jamais
+                {% endif %}
+              </td>
+
+              <td>{{ utilisateur.dateCreation|date('d/m/Y H:i') }}</td>
+
+              <td>
+                {% if app.user.idUtilisateur == utilisateur.idUtilisateur %}
+                  Compte actuellement connecté
+                {% else %}
+                  <form method="post" action="{{ path('app_admin_utilisateur_toggle', { id: utilisateur.idUtilisateur }) }}">
+                    <input type="hidden" name="_token" value="{{ csrf_token('toggle-user-' ~ utilisateur.idUtilisateur) }}" />
+
+                    {% if utilisateur.actif %}
+                      <button type="submit">Désactiver</button>
+                    {% else %}
+                      <button type="submit">Activer</button>
+                    {% endif %}
+                  </form>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% endif %}
+
+    <p>
+      <a href="{{ path('app_logout') }}">Se déconnecter</a>
+    </p>
+  </main>
+{% endblock %}

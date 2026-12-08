@@ -1,0 +1,31 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}
+  Administration | OrdonnLink
+{% endblock %}
+
+{% block body %}
+  <main>
+    <h1>Tableau de bord administrateur</h1>
+
+    <p>Bienvenue, {{ app.user.userIdentifier }}.</p>
+
+    <p>Ce compte dispose du rôle administrateur.</p>
+
+    <section>
+      <h2>Fonctions d'administration</h2>
+
+      <ul>
+        <li>
+          <a href="{{ path('app_admin_utilisateur_index') }}">Gérer les utilisateurs</a>
+        </li>
+        <li>Gérer les rôles</li>
+        <li>Consulter les journaux d'activité</li>
+      </ul>
+    </section>
+
+    <p>
+      <a href="{{ path('app_logout') }}">Se déconnecter</a>
+    </p>
+  </main>
+{% endblock %}

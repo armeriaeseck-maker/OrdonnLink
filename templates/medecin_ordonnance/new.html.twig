@@ -1,0 +1,80 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}
+  Nouvelle ordonnance | OrdonnLink
+{% endblock %}
+
+{% block body %}
+  <main>
+    <h1>Créer une ordonnance</h1>
+
+    <section>
+      <h2>Patient sélectionné</h2>
+
+      <dl>
+        <dt>Nom</dt>
+        <dd>{{ patient.nom }}</dd>
+
+        <dt>Prénom</dt>
+        <dd>{{ patient.prenom }}</dd>
+
+        <dt>Date de naissance</dt>
+        <dd>{{ patient.dateNaissance|date('d/m/Y') }}</dd>
+
+        <dt>Email</dt>
+        <dd>{{ patient.utilisateur.email }}</dd>
+      </dl>
+    </section>
+
+    <section>
+      <h2>Médecin prescripteur</h2>
+
+      <p>{{ medecin.prenom }} {{ medecin.nom }}</p>
+
+      <p>{{ medecin.specialite }}</p>
+    </section>
+
+    <section>
+      <h2>Saisie de l'ordonnance</h2>
+
+      {{ form_start(formulaire) }}
+
+      {{ form_errors(formulaire) }}
+
+      <fieldset>
+        <legend>Informations générales</legend>
+
+        {{ form_row(formulaire.diagnostic) }}
+        {{ form_row(formulaire.dateExpiration) }}
+      </fieldset>
+
+      <fieldset>
+        <legend>Prescription obligatoire</legend>
+
+        {{ form_row(formulaire.prescription.nomMedicament) }}
+
+        {{ form_row(formulaire.prescription.dosage) }}
+
+        {{ form_row(formulaire.prescription.posologie) }}
+
+        {{ form_row(formulaire.prescription.dureeTraitement) }}
+
+        {{ form_row(formulaire.prescription.quantite) }}
+
+        {{ form_row(formulaire.prescription.instruction) }}
+      </fieldset>
+
+      {{ form_row(formulaire.enregistrer) }}
+
+      {{ form_end(formulaire) }}
+    </section>
+
+    <p>
+      <a href="{{ path('app_medecin_dashboard', { recherche: patient.utilisateur.email }) }}">Retour aux résultats</a>
+    </p>
+
+    <p>
+      <a href="{{ path('app_logout') }}">Se déconnecter</a>
+    </p>
+  </main>
+{% endblock %}
