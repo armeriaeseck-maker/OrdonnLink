@@ -8,6 +8,15 @@
   <main>
     <h1>Espace médecin</h1>
 
+    {% for message in app.flashes('success') %}
+      <div style="
+                padding: 10px;
+                margin-bottom: 15px;
+                background-color: #d1e7dd;
+                color: #0f5132;
+            ">{{ message }}</div>
+    {% endfor %}
+
     <p>Bienvenue {{ medecin.prenom }} {{ medecin.nom }}.</p>
 
     <p>Spécialité : {{ medecin.specialite }}</p>
@@ -28,7 +37,8 @@
 
         {% if patients is empty %}
           <p>Aucun patient trouvé.</p>
-          <p>L'ajout d'un nouveau patient sera disponible à l'étape suivante.</p>
+
+          <p>L’ajout d’un nouveau patient sera disponible à l’étape suivante.</p>
         {% else %}
           <table border="1" cellpadding="8">
             <thead>
@@ -46,8 +56,11 @@
                 <tr>
                   <td>{{ patient.nom }}</td>
                   <td>{{ patient.prenom }}</td>
+
                   <td>{{ patient.utilisateur.email }}</td>
+
                   <td>{{ patient.dateNaissance|date('d/m/Y') }}</td>
+
                   <td>
                     <a href="{{ path('app_medecin_ordonnance_new', { idPatient: patient.idPatient }) }}">Créer une ordonnance</a>
                   </td>

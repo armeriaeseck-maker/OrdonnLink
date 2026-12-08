@@ -59,6 +59,24 @@ final class QrCodeGenerator
         return '/uploads/qrcodes/' . $nomFichierSecurise;
     }
 
+    public function supprimer(string $cheminPublic): void
+    {
+        $prefixeAttendu = '/uploads/qrcodes/';
+
+        if (!str_starts_with($cheminPublic, $prefixeAttendu)) {
+            return;
+        }
+
+        $nomFichier = basename($cheminPublic);
+
+        $cheminAbsolu =
+            $this->repertoireQrCodes . '/' . $nomFichier;
+
+        if (is_file($cheminAbsolu)) {
+            unlink($cheminAbsolu);
+        }
+    }
+
     private function creerRepertoireSiNecessaire(): void
     {
         if (is_dir($this->repertoireQrCodes)) {

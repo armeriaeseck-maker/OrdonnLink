@@ -73,6 +73,24 @@ final class OrdonnancePdfGenerator
             . $nomFichierSecurise;
     }
 
+    public function supprimer(string $cheminPublic): void
+    {
+        $prefixeAttendu = '/uploads/ordonnances/';
+
+        if (!str_starts_with($cheminPublic, $prefixeAttendu)) {
+            return;
+        }
+
+        $nomFichier = basename($cheminPublic);
+
+        $cheminAbsolu =
+            $this->repertoirePdf . '/' . $nomFichier;
+
+        if (is_file($cheminAbsolu)) {
+            unlink($cheminAbsolu);
+        }
+    }
+
     private function creerRepertoireSiNecessaire(): void
     {
         if (is_dir($this->repertoirePdf)) {

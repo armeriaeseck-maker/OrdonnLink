@@ -4,10 +4,14 @@ namespace App\Controller;
 
 use App\Entity\Ordonnance;
 use App\Entity\Patient;
+use App\Entity\Prescription;
 use App\Entity\Utilisateur;
 use App\Form\OrdonnanceType;
 use App\Repository\MedecinRepository;
 use App\Repository\PatientRepository;
+use App\Service\OrdonnancePdfGenerator;
+use App\Service\QrCodeGenerator;
+use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -28,7 +32,10 @@ final class MedecinOrdonnanceController extends AbstractController
         int $idPatient,
         Request $request,
         PatientRepository $patientRepository,
-        MedecinRepository $medecinRepository
+        MedecinRepository $medecinRepository,
+        EntityManagerInterface $entityManager,
+        QrCodeGenerator $qrCodeGenerator,
+        OrdonnancePdfGenerator $pdfGenerator
     ): Response {
         $utilisateur = $this->getUser();
 
@@ -56,11 +63,30 @@ final class MedecinOrdonnanceController extends AbstractController
             );
         }
 
+        /*
+         * Les champs automatiques sont initialisés avant
+         * la validation du formulaire, car ils sont obligatoires.
+         */
+        $identifiantQr = bin2hex(random_bytes(16));
+
+        $nomQr = 'ordonnance-'
+            . $identifiantQr
+            . '.png';
+
+        $nomPdf = 'ordonnance-'
+            . $identifiantQr
+            . '.pdf';
+
         $ordonnance = new Ordonnance();
 
         $ordonnance
             ->setPatient($patient)
-            ->setMedecin($medecin);
+            ->setMedecin($medecin)
+            ->setStatut('ACTIVE')
+            ->setQrCode($identifiantQr)
+            ->setFichierPDF(
+                '/uploads/ordonnances/' . $nomPdf
+            );
 
         $formulaire = $this->createForm(
             OrdonnanceType::class,
@@ -71,6 +97,73 @@ final class MedecinOrdonnanceController extends AbstractController
         );
 
         $formulaire->handleRequest($request);
+
+        if (
+            $formulaire->isSubmitted()
+            && $formulaire->isValid()
+        ) {
+            $prescription = $formulaire
+                ->get('prescription')
+                ->getData();
+
+            if (!$prescription instanceof Prescription) {
+                throw new \LogicException(
+                    'La prescription est obligatoire.'
+                );
+            }
+
+            $prescription->setOrdonnance($ordonnance);
+
+            $cheminQr = null;
+            $cheminPdf = null;
+
+            try {
+                /*
+                 * Le contenu scanné correspond exactement à la
+                 * valeur enregistrée dans ordonnance.qrCode.
+                 */
+                $cheminQr = $qrCodeGenerator->generer(
+                    $identifiantQr,
+                    $nomQr
+                );
+
+                $cheminPdf = $pdfGenerator->generer(
+                    $ordonnance,
+                    $prescription,
+                    $nomPdf
+                );
+
+                $ordonnance->setFichierPDF($cheminPdf);
+
+                $entityManager->persist($ordonnance);
+                $entityManager->persist($prescription);
+                $entityManager->flush();
+            } catch (\Throwable $exception) {
+                if ($cheminPdf !== null) {
+                    $pdfGenerator->supprimer($cheminPdf);
+                }
+
+                if ($cheminQr !== null) {
+                    $qrCodeGenerator->supprimer($cheminQr);
+                }
+
+                throw $exception;
+            }
+
+            $this->addFlash(
+                'success',
+                'L’ordonnance a été créée avec son QR Code et son PDF.'
+            );
+
+            return $this->redirectToRoute(
+                'app_medecin_dashboard',
+                [
+                    'recherche' => $patient
+                        ->getUtilisateur()
+                        ->getEmail(),
+                ]
+            );
+        }
 
         return $this->render(
             'medecin_ordonnance/new.html.twig',
