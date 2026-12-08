@@ -121,9 +121,11 @@ class Ordonnance
 
     public function __construct()
     {
-        $this->dateCreation = new \DateTimeImmutable();
+        $this->dateCreation = new \DateTimeImmutable(
+            'now',
+            new \DateTimeZone('Europe/Paris')
+        );
     }
-
     public function getId(): ?int
     {
         return $this->idOrdonnance;

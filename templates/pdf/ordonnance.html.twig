@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+
+    <style>
+      body {
+        font-family: 'DejaVu Sans', sans-serif;
+        font-size: 12px;
+        color: #222;
+      }
+      
+      h1 {
+        text-align: center;
+        margin-bottom: 30px;
+      }
+      
+      h2 {
+        margin-top: 24px;
+        border-bottom: 1px solid #777;
+        padding-bottom: 5px;
+      }
+      
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 12px;
+      }
+      
+      th,
+      td {
+        border: 1px solid #999;
+        padding: 8px;
+        text-align: left;
+      }
+      
+      .informations {
+        margin-bottom: 10px;
+      }
+    </style>
+  </head>
+
+  <body>
+    <h1>Ordonnance médicale</h1>
+
+    <h2>Médecin prescripteur</h2>
+
+    <div class="informations">
+      <strong>Nom :</strong>
+      {{ ordonnance.medecin.prenom }}
+      {{ ordonnance.medecin.nom }}
+    </div>
+
+    <div class="informations">
+      <strong>Spécialité :</strong>
+      {{ ordonnance.medecin.specialite }}
+    </div>
+
+    <div class="informations">
+      <strong>Numéro d’ordre :</strong>
+      {{ ordonnance.medecin.numeroOrdre }}
+    </div>
+
+    <h2>Patient</h2>
+
+    <div class="informations">
+      <strong>Nom :</strong>
+      {{ ordonnance.patient.prenom }}
+      {{ ordonnance.patient.nom }}
+    </div>
+
+    <div class="informations">
+      <strong>Date de naissance :</strong>
+      {{ ordonnance.patient.dateNaissance|date('d/m/Y') }}
+    </div>
+
+    <h2>Ordonnance</h2>
+
+    <div class="informations">
+      <strong>Date de création :</strong>
+      {{ ordonnance.dateCreation|date('d/m/Y H:i') }}
+    </div>
+
+    <div class="informations">
+      <strong>Date d’expiration :</strong>
+      {{ ordonnance.dateExpiration|date('d/m/Y') }}
+    </div>
+
+    <div class="informations">
+      <strong>Diagnostic :</strong>
+      {{ ordonnance.diagnostic }}
+    </div>
+
+    <h2>Prescription</h2>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Médicament</th>
+          <th>Dosage</th>
+          <th>Posologie</th>
+          <th>Durée</th>
+          <th>Quantité</th>
+        </tr>
+      </thead>
+
+      <tbody>
+        <tr>
+          <td>{{ prescription.nomMedicament }}</td>
+          <td>{{ prescription.dosage }}</td>
+          <td>{{ prescription.posologie }}</td>
+          <td>{{ prescription.dureeTraitement }}</td>
+          <td>{{ prescription.quantite }}</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <p>
+      <strong>Instructions :</strong>
+      {{ prescription.instruction }}
+    </p>
+  </body>
+</html>
