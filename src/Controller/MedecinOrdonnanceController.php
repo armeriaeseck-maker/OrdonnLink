@@ -66,7 +66,7 @@ final class MedecinOrdonnanceController extends AbstractController
         }
 
         /*
-         * La création d’une ordonnance est autorisée seulement
+         * La création d’une ordonnance est autorisée uniquement
          * lorsque la prise en charge entre le médecin connecté
          * et le patient est active et confirmée.
          */
@@ -82,29 +82,34 @@ final class MedecinOrdonnanceController extends AbstractController
         }
 
         /*
-         * Les champs automatiques sont initialisés avant
-         * la validation du formulaire, car ils sont obligatoires.
+         * Un identifiant aléatoire commun est utilisé pour
+         * identifier le QR Code et le fichier PDF.
          */
         $identifiantQr = bin2hex(random_bytes(16));
 
-        $nomQr = 'ordonnance-'
-            . $identifiantQr
-            . '.png';
+        $nomQr = sprintf(
+            'ordonnance-%s.png',
+            $identifiantQr
+        );
 
-        $nomPdf = 'ordonnance-'
-            . $identifiantQr
-            . '.pdf';
+        $nomPdf = sprintf(
+            'ordonnance-%s.pdf',
+            $identifiantQr
+        );
 
         $ordonnance = new Ordonnance();
 
+        /*
+         * Seul le nom du PDF est enregistré.
+         * Le chemin privé complet est géré par
+         * OrdonnancePdfGenerator.
+         */
         $ordonnance
             ->setPatient($patient)
             ->setMedecin($medecin)
             ->setStatut('ACTIVE')
             ->setQrCode($identifiantQr)
-            ->setFichierPDF(
-                '/uploads/ordonnances/' . $nomPdf
-            );
+            ->setFichierPDF($nomPdf);
 
         $formulaire = $this->createForm(
             OrdonnanceType::class,
@@ -133,37 +138,44 @@ final class MedecinOrdonnanceController extends AbstractController
             $prescription->setOrdonnance($ordonnance);
 
             $cheminQr = null;
-            $cheminPdf = null;
+            $fichierPdf = null;
 
             try {
                 /*
-                 * Le contenu scanné correspond exactement à la
-                 * valeur enregistrée dans ordonnance.qrCode.
+                 * Le QR Code reste actuellement dans son
+                 * emplacement public.
                  */
                 $cheminQr = $qrCodeGenerator->generer(
                     $identifiantQr,
                     $nomQr
                 );
 
-                $cheminPdf = $pdfGenerator->generer(
+                /*
+                 * Le PDF est généré dans :
+                 * var/storage/ordonnances
+                 *
+                 * Le générateur retourne seulement le nom
+                 * du fichier enregistré.
+                 */
+                $fichierPdf = $pdfGenerator->generer(
                     $ordonnance,
                     $prescription,
                     $nomPdf
                 );
 
-                $ordonnance->setFichierPDF($cheminPdf);
+                $ordonnance->setFichierPDF($fichierPdf);
 
                 $entityManager->persist($ordonnance);
                 $entityManager->persist($prescription);
                 $entityManager->flush();
             } catch (\Throwable $exception) {
                 /*
-                 * Si l’enregistrement échoue, les fichiers déjà
-                 * générés sont supprimés pour éviter les fichiers
+                 * En cas d’échec, les fichiers déjà générés
+                 * sont supprimés pour éviter les fichiers
                  * orphelins.
                  */
-                if ($cheminPdf !== null) {
-                    $pdfGenerator->supprimer($cheminPdf);
+                if ($fichierPdf !== null) {
+                    $pdfGenerator->supprimer($fichierPdf);
                 }
 
                 if ($cheminQr !== null) {

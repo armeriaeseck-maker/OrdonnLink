@@ -4,13 +4,14 @@ namespace App\Service;
 
 use App\Entity\JournalActivite;
 use App\Entity\Medecin;
+use App\Entity\Ordonnance;
 use App\Entity\Patient;
 use App\Entity\PriseEnChargePatient;
 use App\Entity\Utilisateur;
 use App\Repository\PriseEnChargePatientRepository;
 use Doctrine\ORM\EntityManagerInterface;
 
-class PriseEnChargeService
+final class PriseEnChargeService
 {
     public const ACTION_DEMANDE =
         'DEMANDE_PRISE_EN_CHARGE';
@@ -29,6 +30,9 @@ class PriseEnChargeService
 
     public const ACTION_CONSULTATION_HISTORIQUE =
         'CONSULTATION_HISTORIQUE_PATIENT';
+
+    public const ACTION_TELECHARGEMENT_PDF =
+        'TELECHARGEMENT_PDF_ORDONNANCE';
 
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
@@ -73,7 +77,7 @@ class PriseEnChargeService
             patient: $patient,
             adresseIp: $adresseIp,
             details: sprintf(
-                'Demande de prise en charge par le medecin %s.',
+                'Demande de prise en charge par le médecin %s.',
                 $medecin->getNomComplet()
             )
         );
@@ -90,19 +94,32 @@ class PriseEnChargeService
     ): void {
         if (!$priseEnCharge->isActif()) {
             throw new \LogicException(
-                'La prise en charge est cloturee.'
+                'La prise en charge est clôturée.'
             );
         }
 
-        $priseEnCharge
-            ->setAutorisationConfirmee(true);
+        if ($priseEnCharge->isAutorisationConfirmee()) {
+            throw new \LogicException(
+                'La prise en charge est déjà autorisée.'
+            );
+        }
+
+        $patient = $priseEnCharge->getPatient();
+
+        if (!$patient instanceof Patient) {
+            throw new \LogicException(
+                'La prise en charge n’est associée à aucun patient.'
+            );
+        }
+
+        $priseEnCharge->setAutorisationConfirmee(true);
 
         $this->journaliser(
             action: self::ACTION_AUTORISATION,
             utilisateur: $utilisateur,
-            patient: $priseEnCharge->getPatient(),
+            patient: $patient,
             adresseIp: $adresseIp,
-            details: 'Le patient a autorise la prise en charge.'
+            details: 'Le patient a autorisé la prise en charge.'
         );
 
         $this->entityManager->flush();
@@ -113,6 +130,26 @@ class PriseEnChargeService
         Utilisateur $utilisateur,
         ?string $adresseIp = null
     ): void {
+        if (!$priseEnCharge->isActif()) {
+            throw new \LogicException(
+                'La prise en charge est déjà clôturée.'
+            );
+        }
+
+        if ($priseEnCharge->isAutorisationConfirmee()) {
+            throw new \LogicException(
+                'Une prise en charge déjà autorisée ne peut pas être refusée.'
+            );
+        }
+
+        $patient = $priseEnCharge->getPatient();
+
+        if (!$patient instanceof Patient) {
+            throw new \LogicException(
+                'La prise en charge n’est associée à aucun patient.'
+            );
+        }
+
         $priseEnCharge
             ->setAutorisationConfirmee(false)
             ->cloturer();
@@ -120,9 +157,9 @@ class PriseEnChargeService
         $this->journaliser(
             action: self::ACTION_REFUS,
             utilisateur: $utilisateur,
-            patient: $priseEnCharge->getPatient(),
+            patient: $patient,
             adresseIp: $adresseIp,
-            details: 'Le patient a refuse la prise en charge.'
+            details: 'Le patient a refusé la prise en charge.'
         );
 
         $this->entityManager->flush();
@@ -133,14 +170,28 @@ class PriseEnChargeService
         Utilisateur $utilisateur,
         ?string $adresseIp = null
     ): void {
+        if (!$priseEnCharge->isActif()) {
+            throw new \LogicException(
+                'La prise en charge est déjà clôturée.'
+            );
+        }
+
+        $patient = $priseEnCharge->getPatient();
+
+        if (!$patient instanceof Patient) {
+            throw new \LogicException(
+                'La prise en charge n’est associée à aucun patient.'
+            );
+        }
+
         $priseEnCharge->cloturer();
 
         $this->journaliser(
             action: self::ACTION_CLOTURE,
             utilisateur: $utilisateur,
-            patient: $priseEnCharge->getPatient(),
+            patient: $patient,
             adresseIp: $adresseIp,
-            details: 'La prise en charge a ete cloturee.'
+            details: 'La prise en charge a été clôturée.'
         );
 
         $this->entityManager->flush();
@@ -164,7 +215,7 @@ class PriseEnChargeService
     ): void {
         if (!$this->estAutorisee($medecin, $patient)) {
             throw new \LogicException(
-                'La prise en charge du patient n est pas autorisee.'
+                'La prise en charge du patient n’est pas autorisée.'
             );
         }
 
@@ -174,8 +225,43 @@ class PriseEnChargeService
             patient: $patient,
             adresseIp: $adresseIp,
             details: sprintf(
-                'Historique consulte par le medecin %s.',
+                'Historique consulté par le médecin %s.',
                 $medecin->getNomComplet()
+            )
+        );
+
+        $this->entityManager->flush();
+    }
+
+    public function journaliserTelechargementPdf(
+        Ordonnance $ordonnance,
+        Utilisateur $utilisateur,
+        ?string $adresseIp = null
+    ): void {
+        $patient = $ordonnance->getPatient();
+        $idOrdonnance = $ordonnance->getIdOrdonnance();
+
+        if (!$patient instanceof Patient) {
+            throw new \LogicException(
+                'L’ordonnance n’est associée à aucun patient.'
+            );
+        }
+
+        if ($idOrdonnance === null) {
+            throw new \LogicException(
+                'L’ordonnance doit être enregistrée avant la journalisation.'
+            );
+        }
+
+        $this->journaliser(
+            action: self::ACTION_TELECHARGEMENT_PDF,
+            utilisateur: $utilisateur,
+            patient: $patient,
+            ordonnance: $ordonnance,
+            adresseIp: $adresseIp,
+            details: sprintf(
+                'Téléchargement sécurisé du PDF de l’ordonnance %d.',
+                $idOrdonnance
             )
         );
 
@@ -186,6 +272,7 @@ class PriseEnChargeService
         string $action,
         Utilisateur $utilisateur,
         ?Patient $patient = null,
+        ?Ordonnance $ordonnance = null,
         ?string $adresseIp = null,
         ?string $details = null
     ): JournalActivite {
@@ -193,6 +280,7 @@ class PriseEnChargeService
             ->setAction($action)
             ->setUtilisateur($utilisateur)
             ->setPatient($patient)
+            ->setOrdonnance($ordonnance)
             ->setAdresseIp($adresseIp)
             ->setDetails($details);
 

@@ -10,14 +10,14 @@ use Twig\Environment;
 
 final class OrdonnancePdfGenerator
 {
-    private string $repertoirePdf;
+    private string $repertoirePdfPrive;
 
     public function __construct(
         private readonly Environment $twig,
         string $projectDir
     ) {
-        $this->repertoirePdf =
-            $projectDir . '/public/uploads/ordonnances';
+        $this->repertoirePdfPrive =
+            $projectDir . '/var/storage/ordonnances';
     }
 
     public function generer(
@@ -27,14 +27,9 @@ final class OrdonnancePdfGenerator
     ): string {
         $this->creerRepertoireSiNecessaire();
 
-        $nomFichierSecurise = basename($nomFichier);
-
-        if (!str_ends_with(
-            strtolower($nomFichierSecurise),
-            '.pdf'
-        )) {
-            $nomFichierSecurise .= '.pdf';
-        }
+        $nomFichierSecurise = $this->securiserNomFichier(
+            $nomFichier
+        );
 
         $html = $this->twig->render(
             'pdf/ordonnance.html.twig',
@@ -53,10 +48,9 @@ final class OrdonnancePdfGenerator
         $dompdf->setPaper('A4', 'portrait');
         $dompdf->render();
 
-        $cheminAbsolu =
-            $this->repertoirePdf
-            . '/'
-            . $nomFichierSecurise;
+        $cheminAbsolu = $this->construireCheminAbsolu(
+            $nomFichierSecurise
+        );
 
         $octetsEcrits = file_put_contents(
             $cheminAbsolu,
@@ -69,46 +63,108 @@ final class OrdonnancePdfGenerator
             );
         }
 
-        return '/uploads/ordonnances/'
-            . $nomFichierSecurise;
+        /*
+         * Seul le nom du fichier est enregistré en base.
+         * Le chemin physique privé reste défini par le service.
+         */
+        return $nomFichierSecurise;
     }
 
-    public function supprimer(string $cheminPublic): void
+    public function obtenirCheminAbsolu(
+        string $fichierPdf
+    ): string {
+        /*
+         * basename() permet également de lire temporairement
+         * les anciennes valeurs de type :
+         * /uploads/ordonnances/ordonnance-xxx.pdf
+         */
+        $nomFichierSecurise = $this->securiserNomFichier(
+            basename($fichierPdf)
+        );
+
+        return $this->construireCheminAbsolu(
+            $nomFichierSecurise
+        );
+    }
+
+    public function existe(string $fichierPdf): bool
     {
-        $prefixeAttendu = '/uploads/ordonnances/';
+        return is_file(
+            $this->obtenirCheminAbsolu($fichierPdf)
+        );
+    }
 
-        if (!str_starts_with($cheminPublic, $prefixeAttendu)) {
-            return;
-        }
-
-        $nomFichier = basename($cheminPublic);
-
-        $cheminAbsolu =
-            $this->repertoirePdf . '/' . $nomFichier;
+    public function supprimer(string $fichierPdf): void
+    {
+        $cheminAbsolu = $this->obtenirCheminAbsolu(
+            $fichierPdf
+        );
 
         if (is_file($cheminAbsolu)) {
             unlink($cheminAbsolu);
         }
     }
 
+    private function securiserNomFichier(
+        string $nomFichier
+    ): string {
+        $nomFichierSecurise = basename(
+            trim($nomFichier)
+        );
+
+        if ($nomFichierSecurise === '') {
+            throw new \InvalidArgumentException(
+                'Le nom du fichier PDF est obligatoire.'
+            );
+        }
+
+        if (!str_ends_with(
+            strtolower($nomFichierSecurise),
+            '.pdf'
+        )) {
+            $nomFichierSecurise .= '.pdf';
+        }
+
+        if (
+            preg_match(
+                '/^[a-zA-Z0-9._-]+$/',
+                $nomFichierSecurise
+            ) !== 1
+        ) {
+            throw new \InvalidArgumentException(
+                'Le nom du fichier PDF est invalide.'
+            );
+        }
+
+        return $nomFichierSecurise;
+    }
+
+    private function construireCheminAbsolu(
+        string $nomFichier
+    ): string {
+        return $this->repertoirePdfPrive
+            . DIRECTORY_SEPARATOR
+            . $nomFichier;
+    }
+
     private function creerRepertoireSiNecessaire(): void
     {
-        if (is_dir($this->repertoirePdf)) {
+        if (is_dir($this->repertoirePdfPrive)) {
             return;
         }
 
         $creationReussie = mkdir(
-            $this->repertoirePdf,
+            $this->repertoirePdfPrive,
             0775,
             true
         );
 
         if (
             !$creationReussie
-            && !is_dir($this->repertoirePdf)
+            && !is_dir($this->repertoirePdfPrive)
         ) {
             throw new \RuntimeException(
-                'Impossible de créer le répertoire des PDF.'
+                'Impossible de créer le répertoire privé des PDF.'
             );
         }
     }
