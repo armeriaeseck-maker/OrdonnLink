@@ -9,10 +9,13 @@ use App\Entity\Utilisateur;
 use App\Form\OrdonnanceType;
 use App\Repository\MedecinRepository;
 use App\Repository\PatientRepository;
+use App\Repository\PrescriptionRepository;
+use App\Security\Voter\OrdonnanceVoter;
 use App\Service\OrdonnancePdfGenerator;
 use App\Service\PriseEnChargeService;
 use App\Service\QrCodeGenerator;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -26,7 +29,9 @@ final class MedecinOrdonnanceController extends AbstractController
     #[Route(
         '/nouvelle/patient/{idPatient}',
         name: 'app_medecin_ordonnance_new',
-        requirements: ['idPatient' => '\d+'],
+        requirements: [
+            'idPatient' => '\d+',
+        ],
         methods: ['GET', 'POST']
     )]
     public function nouvelle(
@@ -100,7 +105,7 @@ final class MedecinOrdonnanceController extends AbstractController
         $ordonnance = new Ordonnance();
 
         /*
-         * Seul le nom du PDF est enregistré.
+         * Seul le nom du PDF est enregistré en base.
          * Le chemin privé complet est géré par
          * OrdonnancePdfGenerator.
          */
@@ -207,6 +212,73 @@ final class MedecinOrdonnanceController extends AbstractController
                 'patient' => $patient,
                 'formulaire' => $formulaire,
             ]
+        );
+    }
+
+    #[Route(
+        '/{idOrdonnance}/modifier',
+        name: 'app_medecin_ordonnance_edit',
+        requirements: [
+            'idOrdonnance' => '\d+',
+        ],
+        methods: ['GET', 'POST']
+    )]
+    public function modifier(
+        #[MapEntity(id: 'idOrdonnance')]
+        Ordonnance $ordonnance,
+        PrescriptionRepository $prescriptionRepository
+    ): Response {
+        $utilisateur = $this->getUser();
+
+        if (!$utilisateur instanceof Utilisateur) {
+            throw $this->createAccessDeniedException(
+                'Utilisateur non authentifié.'
+            );
+        }
+
+        /*
+         * Le Voter vérifie que l’utilisateur est le médecin
+         * prescripteur et que l’ordonnance est modifiable.
+         */
+        $this->denyAccessUnlessGranted(
+            OrdonnanceVoter::EDIT,
+            $ordonnance,
+            'La modification de cette ordonnance n’est pas autorisée.'
+        );
+
+        $prescriptions = $prescriptionRepository
+            ->trouverPourOrdonnance($ordonnance);
+
+        /*
+         * Le formulaire actuel prend en charge exactement
+         * une prescription par ordonnance.
+         */
+        if (count($prescriptions) !== 1) {
+            throw new \LogicException(
+                'Cette version de l’édition exige exactement une prescription.'
+            );
+        }
+
+        $prescription = $prescriptions[0];
+
+        if (!$prescription instanceof Prescription) {
+            throw new \LogicException(
+                'La prescription associée est introuvable.'
+            );
+        }
+
+        /*
+         * Cette réponse temporaire permet de valider :
+         *
+         * - la route ;
+         * - le chargement de l’ordonnance ;
+         * - le droit ORDONNANCE_EDIT ;
+         * - la récupération de la prescription existante.
+         *
+         * Aucun enregistrement n’est effectué à cette étape.
+         */
+        return new Response(
+            'Route de modification autorisée.'
         );
     }
 }

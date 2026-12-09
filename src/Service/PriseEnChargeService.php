@@ -34,6 +34,9 @@ final class PriseEnChargeService
     public const ACTION_TELECHARGEMENT_PDF =
         'TELECHARGEMENT_PDF_ORDONNANCE';
 
+    public const ACTION_MODIFICATION_ORDONNANCE =
+        'MODIFICATION_ORDONNANCE';
+
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly PriseEnChargePatientRepository $repository
@@ -238,20 +241,13 @@ final class PriseEnChargeService
         Utilisateur $utilisateur,
         ?string $adresseIp = null
     ): void {
-        $patient = $ordonnance->getPatient();
-        $idOrdonnance = $ordonnance->getIdOrdonnance();
+        $patient = $this->obtenirPatientOrdonnance(
+            $ordonnance
+        );
 
-        if (!$patient instanceof Patient) {
-            throw new \LogicException(
-                'L’ordonnance n’est associée à aucun patient.'
-            );
-        }
-
-        if ($idOrdonnance === null) {
-            throw new \LogicException(
-                'L’ordonnance doit être enregistrée avant la journalisation.'
-            );
-        }
+        $idOrdonnance = $this->obtenirIdOrdonnance(
+            $ordonnance
+        );
 
         $this->journaliser(
             action: self::ACTION_TELECHARGEMENT_PDF,
@@ -266,6 +262,62 @@ final class PriseEnChargeService
         );
 
         $this->entityManager->flush();
+    }
+
+    public function journaliserModificationOrdonnance(
+        Ordonnance $ordonnance,
+        Utilisateur $utilisateur,
+        ?string $adresseIp = null
+    ): void {
+        $patient = $this->obtenirPatientOrdonnance(
+            $ordonnance
+        );
+
+        $idOrdonnance = $this->obtenirIdOrdonnance(
+            $ordonnance
+        );
+
+        $this->journaliser(
+            action: self::ACTION_MODIFICATION_ORDONNANCE,
+            utilisateur: $utilisateur,
+            patient: $patient,
+            ordonnance: $ordonnance,
+            adresseIp: $adresseIp,
+            details: sprintf(
+                'Modification de l’ordonnance %d.',
+                $idOrdonnance
+            )
+        );
+
+        $this->entityManager->flush();
+    }
+
+    private function obtenirPatientOrdonnance(
+        Ordonnance $ordonnance
+    ): Patient {
+        $patient = $ordonnance->getPatient();
+
+        if (!$patient instanceof Patient) {
+            throw new \LogicException(
+                'L’ordonnance n’est associée à aucun patient.'
+            );
+        }
+
+        return $patient;
+    }
+
+    private function obtenirIdOrdonnance(
+        Ordonnance $ordonnance
+    ): int {
+        $idOrdonnance = $ordonnance->getIdOrdonnance();
+
+        if ($idOrdonnance === null) {
+            throw new \LogicException(
+                'L’ordonnance doit être enregistrée avant la journalisation.'
+            );
+        }
+
+        return $idOrdonnance;
     }
 
     private function journaliser(
