@@ -10,26 +10,54 @@
 
     {% for message in app.flashes('success') %}
       <div style="
-                padding: 10px;
-                margin-bottom: 15px;
-                background-color: #d1e7dd;
-                color: #0f5132;
-            ">{{ message }}</div>
+        padding: 10px;
+        margin-bottom: 15px;
+        background-color: #d1e7dd;
+        color: #0f5132;
+      ">
+        {{ message }}
+      </div>
     {% endfor %}
 
-    <p>Bienvenue {{ medecin.prenom }} {{ medecin.nom }}.</p>
+    {% for message in app.flashes('warning') %}
+      <div style="
+        padding: 10px;
+        margin-bottom: 15px;
+        background-color: #fff3cd;
+        color: #664d03;
+      ">
+        {{ message }}
+      </div>
+    {% endfor %}
 
-    <p>Spécialité : {{ medecin.specialite }}</p>
+    <p>
+      Bienvenue {{ medecin.prenom }} {{ medecin.nom }}.
+    </p>
+
+    <p>
+      Spécialité : {{ medecin.specialite }}
+    </p>
 
     <section>
       <h2>Rechercher un patient</h2>
 
       <form method="get">
-        <label for="recherche">Nom, prénom, email ou numéro de sécurité sociale</label>
+        <label for="recherche">
+          Nom, prénom, email ou numéro de sécurité sociale
+        </label>
 
-        <input type="search" id="recherche" name="recherche" value="{{ recherche }}" required />
+        <input
+          type="search"
+          id="recherche"
+          name="recherche"
+          value="{{ recherche }}"
+          minlength="2"
+          required
+        >
 
-        <button type="submit">Rechercher</button>
+        <button type="submit">
+          Rechercher
+        </button>
       </form>
 
       {% if recherche != '' %}
@@ -38,7 +66,10 @@
         {% if patients is empty %}
           <p>Aucun patient trouvé.</p>
 
-          <p>L’ajout d’un nouveau patient sera disponible à l’étape suivante.</p>
+          <p>
+            L’ajout d’un nouveau patient sera disponible
+            à une étape ultérieure.
+          </p>
         {% else %}
           <table border="1" cellpadding="8">
             <thead>
@@ -47,22 +78,94 @@
                 <th>Prénom</th>
                 <th>Email</th>
                 <th>Date de naissance</th>
+                <th>Prise en charge</th>
                 <th>Action</th>
               </tr>
             </thead>
 
             <tbody>
               {% for patient in patients %}
+                {% set etat = etatsPriseEnCharge[
+                  patient.idPatient
+                ]|default('absente') %}
+
                 <tr>
                   <td>{{ patient.nom }}</td>
                   <td>{{ patient.prenom }}</td>
-
                   <td>{{ patient.utilisateur.email }}</td>
 
-                  <td>{{ patient.dateNaissance|date('d/m/Y') }}</td>
+                  <td>
+                    {{ patient.dateNaissance|date('d/m/Y') }}
+                  </td>
 
                   <td>
-                    <a href="{{ path('app_medecin_ordonnance_new', { idPatient: patient.idPatient }) }}">Créer une ordonnance</a>
+                    {% if etat == 'absente' %}
+                      Aucune demande
+                    {% elseif etat == 'en_attente' %}
+                      En attente d’autorisation
+                    {% elseif etat == 'autorisee' %}
+                      Autorisée
+                    {% elseif etat == 'cloturee' %}
+                      Clôturée
+                    {% else %}
+                      État inconnu
+                    {% endif %}
+                  </td>
+
+                  <td>
+                    {% if etat == 'absente'
+                      or etat == 'cloturee' %}
+
+                      <form
+                        method="post"
+                        action="{{ path(
+                          'app_medecin_prise_en_charge_demander',
+                          {
+                            idPatient: patient.idPatient
+                          }
+                        ) }}"
+                      >
+                        <input
+                          type="hidden"
+                          name="_token"
+                          value="{{ csrf_token(
+                            'demander-prise-en-charge-'
+                            ~ patient.idPatient
+                          ) }}"
+                        >
+
+                        <button type="submit">
+                          {% if etat == 'cloturee' %}
+                            Réactiver la prise en charge
+                          {% else %}
+                            Demander une prise en charge
+                          {% endif %}
+                        </button>
+                      </form>
+
+                    {% elseif etat == 'en_attente' %}
+
+                      <span>
+                        Demande en attente
+                      </span>
+
+                    {% elseif etat == 'autorisee' %}
+
+                      <a href="{{ path(
+                        'app_medecin_ordonnance_new',
+                        {
+                          idPatient: patient.idPatient
+                        }
+                      ) }}">
+                        Créer une ordonnance
+                      </a>
+
+                      <p>
+                        L’accès à l’historique sera ajouté
+                        à l’étape suivante.
+                      </p>
+
+                    {% endif %}
                   </td>
                 </tr>
               {% endfor %}
@@ -73,7 +176,9 @@
     </section>
 
     <p>
-      <a href="{{ path('app_logout') }}">Se déconnecter</a>
+      <a href="{{ path('app_logout') }}">
+        Se déconnecter
+      </a>
     </p>
   </main>
 {% endblock %}
