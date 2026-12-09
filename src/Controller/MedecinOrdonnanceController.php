@@ -10,6 +10,7 @@ use App\Form\OrdonnanceType;
 use App\Repository\MedecinRepository;
 use App\Repository\PatientRepository;
 use App\Service\OrdonnancePdfGenerator;
+use App\Service\PriseEnChargeService;
 use App\Service\QrCodeGenerator;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -35,7 +36,8 @@ final class MedecinOrdonnanceController extends AbstractController
         MedecinRepository $medecinRepository,
         EntityManagerInterface $entityManager,
         QrCodeGenerator $qrCodeGenerator,
-        OrdonnancePdfGenerator $pdfGenerator
+        OrdonnancePdfGenerator $pdfGenerator,
+        PriseEnChargeService $priseEnChargeService
     ): Response {
         $utilisateur = $this->getUser();
 
@@ -60,6 +62,22 @@ final class MedecinOrdonnanceController extends AbstractController
         if (!$patient instanceof Patient) {
             throw $this->createNotFoundException(
                 'Patient introuvable.'
+            );
+        }
+
+        /*
+         * La création d’une ordonnance est autorisée seulement
+         * lorsque la prise en charge entre le médecin connecté
+         * et le patient est active et confirmée.
+         */
+        if (
+            !$priseEnChargeService->estAutorisee(
+                $medecin,
+                $patient
+            )
+        ) {
+            throw $this->createAccessDeniedException(
+                'La création d’une ordonnance n’est pas autorisée.'
             );
         }
 
@@ -139,6 +157,11 @@ final class MedecinOrdonnanceController extends AbstractController
                 $entityManager->persist($prescription);
                 $entityManager->flush();
             } catch (\Throwable $exception) {
+                /*
+                 * Si l’enregistrement échoue, les fichiers déjà
+                 * générés sont supprimés pour éviter les fichiers
+                 * orphelins.
+                 */
                 if ($cheminPdf !== null) {
                     $pdfGenerator->supprimer($cheminPdf);
                 }
