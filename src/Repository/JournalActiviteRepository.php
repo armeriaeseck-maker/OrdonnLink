@@ -3,6 +3,9 @@
 namespace App\Repository;
 
 use App\Entity\JournalActivite;
+use App\Entity\Ordonnance;
+use App\Entity\Patient;
+use App\Entity\Utilisateur;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -11,33 +14,106 @@ use Doctrine\Persistence\ManagerRegistry;
  */
 class JournalActiviteRepository extends ServiceEntityRepository
 {
+    private const LIMITE_HISTORIQUE = 100;
+
     public function __construct(ManagerRegistry $registry)
     {
-        parent::__construct($registry, JournalActivite::class);
+        parent::__construct(
+            $registry,
+            JournalActivite::class
+        );
     }
 
-//    /**
-//     * @return JournalActivite[] Returns an array of JournalActivite objects
-//     */
-//    public function findByExampleField($value): array
-//    {
-//        return $this->createQueryBuilder('j')
-//            ->andWhere('j.exampleField = :val')
-//            ->setParameter('val', $value)
-//            ->orderBy('j.id', 'ASC')
-//            ->setMaxResults(10)
-//            ->getQuery()
-//            ->getResult()
-//        ;
-//    }
+    /**
+     * @return list<JournalActivite>
+     */
+    public function trouverPourPatient(
+        Patient $patient,
+        int $limite = self::LIMITE_HISTORIQUE
+    ): array {
+        return $this->findBy(
+            ['patient' => $patient],
+            ['dateAction' => 'DESC'],
+            $this->normaliserLimite($limite)
+        );
+    }
 
-//    public function findOneBySomeField($value): ?JournalActivite
-//    {
-//        return $this->createQueryBuilder('j')
-//            ->andWhere('j.exampleField = :val')
-//            ->setParameter('val', $value)
-//            ->getQuery()
-//            ->getOneOrNullResult()
-//        ;
-//    }
+    /**
+     * @return list<JournalActivite>
+     */
+    public function trouverPourOrdonnance(
+        Ordonnance $ordonnance,
+        int $limite = self::LIMITE_HISTORIQUE
+    ): array {
+        return $this->findBy(
+            ['ordonnance' => $ordonnance],
+            ['dateAction' => 'DESC'],
+            $this->normaliserLimite($limite)
+        );
+    }
+
+    /**
+     * @return list<JournalActivite>
+     */
+    public function trouverPourUtilisateur(
+        Utilisateur $utilisateur,
+        int $limite = self::LIMITE_HISTORIQUE
+    ): array {
+        return $this->findBy(
+            ['utilisateur' => $utilisateur],
+            ['dateAction' => 'DESC'],
+            $this->normaliserLimite($limite)
+        );
+    }
+
+    /**
+     * @return list<JournalActivite>
+     */
+    public function trouverParAction(
+        string $action,
+        int $limite = self::LIMITE_HISTORIQUE
+    ): array {
+        $action = strtoupper(trim($action));
+
+        if ($action === '') {
+            return [];
+        }
+
+        return $this->findBy(
+            ['action' => $action],
+            ['dateAction' => 'DESC'],
+            $this->normaliserLimite($limite)
+        );
+    }
+
+    /**
+     * @return list<JournalActivite>
+     */
+    public function trouverAccesHistoriquePatient(
+        Patient $patient,
+        int $limite = self::LIMITE_HISTORIQUE
+    ): array {
+        return $this->createQueryBuilder('journal')
+            ->andWhere('journal.patient = :patient')
+            ->andWhere('journal.action = :action')
+            ->setParameter('patient', $patient)
+            ->setParameter(
+                'action',
+                'CONSULTATION_HISTORIQUE_PATIENT'
+            )
+            ->orderBy('journal.dateAction', 'DESC')
+            ->setMaxResults(
+                $this->normaliserLimite($limite)
+            )
+            ->getQuery()
+            ->getResult();
+    }
+
+    private function normaliserLimite(int $limite): int
+    {
+        return max(
+            1,
+            min($limite, self::LIMITE_HISTORIQUE)
+        );
+    }
 }
