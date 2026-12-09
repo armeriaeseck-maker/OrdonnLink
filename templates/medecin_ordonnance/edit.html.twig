@@ -1,0 +1,231 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}
+  Modifier l’ordonnance n° {{ ordonnance.idOrdonnance }}
+  | OrdonnLink
+{% endblock %}
+
+{% block body %}
+  <main>
+    <h1>
+      Modifier l’ordonnance n° {{ ordonnance.idOrdonnance }}
+    </h1>
+
+    <p>
+      Seul le médecin prescripteur peut modifier cette
+      ordonnance tant que son statut le permet.
+    </p>
+
+    <section>
+      <h2>Patient</h2>
+
+      {% if patient %}
+        <p>
+          <strong>Nom :</strong>
+          {{ patient.nom }}
+        </p>
+
+        <p>
+          <strong>Prénom :</strong>
+          {{ patient.prenom }}
+        </p>
+
+        <p>
+          <strong>Date de naissance :</strong>
+
+          {% if patient.dateNaissance %}
+            {{ patient.dateNaissance|date('d/m/Y') }}
+          {% else %}
+            Non renseignée
+          {% endif %}
+        </p>
+
+        {% if patient.utilisateur %}
+          <p>
+            <strong>Compte :</strong>
+            {{ patient.utilisateur.email }}
+          </p>
+        {% endif %}
+      {% else %}
+        <p>
+          Patient non renseigné.
+        </p>
+      {% endif %}
+    </section>
+
+    <section>
+      <h2>Médecin prescripteur</h2>
+
+      {% if medecin %}
+        <p>
+          {{ medecin.prenom }} {{ medecin.nom }}
+        </p>
+
+        <p>
+          <strong>Spécialité :</strong>
+          {{ medecin.specialite }}
+        </p>
+      {% else %}
+        <p>
+          Médecin non renseigné.
+        </p>
+      {% endif %}
+    </section>
+
+    <section>
+      <h2>État actuel</h2>
+
+      <p>
+        <strong>Statut :</strong>
+        {{ ordonnance.statut }}
+      </p>
+
+      <p>
+        <strong>Date de création :</strong>
+        {{ ordonnance.dateCreation|date('d/m/Y H:i') }}
+      </p>
+    </section>
+
+    <section>
+      <h2>Informations à modifier</h2>
+
+      {{ form_start(formulaire) }}
+
+        <fieldset>
+          <legend>
+            Informations générales
+          </legend>
+
+          <div>
+            {{ form_label(formulaire.diagnostic) }}
+            {{ form_widget(formulaire.diagnostic) }}
+            {{ form_errors(formulaire.diagnostic) }}
+          </div>
+
+          <div>
+            {{ form_label(formulaire.dateExpiration) }}
+            {{ form_widget(formulaire.dateExpiration) }}
+            {{ form_errors(formulaire.dateExpiration) }}
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>
+            Prescription
+          </legend>
+
+          <div>
+            {{ form_label(
+              formulaire.prescription.nomMedicament
+            ) }}
+
+            {{ form_widget(
+              formulaire.prescription.nomMedicament
+            ) }}
+
+            {{ form_errors(
+              formulaire.prescription.nomMedicament
+            ) }}
+          </div>
+
+          <div>
+            {{ form_label(
+              formulaire.prescription.dosage
+            ) }}
+
+            {{ form_widget(
+              formulaire.prescription.dosage
+            ) }}
+
+            {{ form_errors(
+              formulaire.prescription.dosage
+            ) }}
+          </div>
+
+          <div>
+            {{ form_label(
+              formulaire.prescription.posologie
+            ) }}
+
+            {{ form_widget(
+              formulaire.prescription.posologie
+            ) }}
+
+            {{ form_errors(
+              formulaire.prescription.posologie
+            ) }}
+          </div>
+
+          <div>
+            {{ form_label(
+              formulaire.prescription.dureeTraitement
+            ) }}
+
+            {{ form_widget(
+              formulaire.prescription.dureeTraitement
+            ) }}
+
+            {{ form_errors(
+              formulaire.prescription.dureeTraitement
+            ) }}
+          </div>
+
+          <div>
+            {{ form_label(
+              formulaire.prescription.quantite
+            ) }}
+
+            {{ form_widget(
+              formulaire.prescription.quantite
+            ) }}
+
+            {{ form_errors(
+              formulaire.prescription.quantite
+            ) }}
+          </div>
+
+          <div>
+            {{ form_label(
+              formulaire.prescription.instruction
+            ) }}
+
+            {{ form_widget(
+              formulaire.prescription.instruction
+            ) }}
+
+            {{ form_errors(
+              formulaire.prescription.instruction
+            ) }}
+          </div>
+        </fieldset>
+
+        <div>
+          {{ form_widget(formulaire.enregistrer) }}
+        </div>
+
+      {{ form_end(formulaire) }}
+    </section>
+
+    <p>
+      <strong>Attention :</strong>
+      le PDF devra être régénéré après une modification réussie.
+    </p>
+
+    <p>
+      <a href="{{ path(
+        'app_ordonnance_consulter',
+        {
+          idOrdonnance: ordonnance.idOrdonnance
+        }
+      ) }}">
+        Annuler et revenir à l’ordonnance
+      </a>
+    </p>
+
+    <p>
+      <a href="{{ path('app_logout') }}">
+        Se déconnecter
+      </a>
+    </p>
+  </main>
+{% endblock %}

@@ -226,6 +226,7 @@ final class MedecinOrdonnanceController extends AbstractController
     public function modifier(
         #[MapEntity(id: 'idOrdonnance')]
         Ordonnance $ordonnance,
+        Request $request,
         PrescriptionRepository $prescriptionRepository
     ): Response {
         $utilisateur = $this->getUser();
@@ -237,8 +238,9 @@ final class MedecinOrdonnanceController extends AbstractController
         }
 
         /*
-         * Le Voter vérifie que l’utilisateur est le médecin
-         * prescripteur et que l’ordonnance est modifiable.
+         * Le Voter vérifie que l’utilisateur connecté est
+         * le médecin prescripteur et que le statut de
+         * l’ordonnance permet sa modification.
          */
         $this->denyAccessUnlessGranted(
             OrdonnanceVoter::EDIT,
@@ -252,6 +254,9 @@ final class MedecinOrdonnanceController extends AbstractController
         /*
          * Le formulaire actuel prend en charge exactement
          * une prescription par ordonnance.
+         *
+         * Une erreur explicite empêche toute modification
+         * ambiguë en présence de plusieurs prescriptions.
          */
         if (count($prescriptions) !== 1) {
             throw new \LogicException(
@@ -268,17 +273,43 @@ final class MedecinOrdonnanceController extends AbstractController
         }
 
         /*
-         * Cette réponse temporaire permet de valider :
-         *
-         * - la route ;
-         * - le chargement de l’ordonnance ;
-         * - le droit ORDONNANCE_EDIT ;
-         * - la récupération de la prescription existante.
-         *
-         * Aucun enregistrement n’est effectué à cette étape.
+         * L’objet Prescription existant est transmis au
+         * sous-formulaire. Le formulaire ne crée donc pas
+         * une deuxième prescription.
          */
-        return new Response(
-            'Route de modification autorisée.'
+        $formulaire = $this->createForm(
+            OrdonnanceType::class,
+            $ordonnance,
+            [
+                'method' => 'POST',
+                'prescription' => $prescription,
+                'bouton_label' =>
+                'Enregistrer les modifications',
+            ]
+        );
+
+        $formulaire->handleRequest($request);
+
+        /*
+         * Aucun enregistrement n’est encore effectué.
+         * Cette étape sert uniquement à valider :
+         *
+         * - le préremplissage de l’ordonnance ;
+         * - le préremplissage de la prescription existante ;
+         * - le contrôle ORDONNANCE_EDIT.
+         *
+         * L’enregistrement et la régénération du PDF seront
+         * ajoutés après validation visuelle du formulaire.
+         */
+        return $this->render(
+            'medecin_ordonnance/edit.html.twig',
+            [
+                'ordonnance' => $ordonnance,
+                'patient' => $ordonnance->getPatient(),
+                'medecin' => $ordonnance->getMedecin(),
+                'prescription' => $prescription,
+                'formulaire' => $formulaire,
+            ]
         );
     }
 }
