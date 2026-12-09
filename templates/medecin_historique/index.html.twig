@@ -23,7 +23,11 @@
 
       <p>
         <strong>Date de naissance :</strong>
-        {{ patient.dateNaissance|date('d/m/Y') }}
+        {% if patient.dateNaissance %}
+          {{ patient.dateNaissance|date('d/m/Y') }}
+        {% else %}
+          Non renseignée
+        {% endif %}
       </p>
     </section>
 
@@ -81,8 +85,12 @@
               </dt>
 
               <dd>
-                {{ ordonnance.medecin.prenom }}
-                {{ ordonnance.medecin.nom }}
+                {% if ordonnance.medecin %}
+                  {{ ordonnance.medecin.prenom }}
+                  {{ ordonnance.medecin.nom }}
+                {% else %}
+                  Non renseigné
+                {% endif %}
               </dd>
 
               <dt>
@@ -90,7 +98,11 @@
               </dt>
 
               <dd>
-                {{ ordonnance.medecin.specialite }}
+                {% if ordonnance.medecin %}
+                  {{ ordonnance.medecin.specialite }}
+                {% else %}
+                  Non renseignée
+                {% endif %}
               </dd>
 
               <dt>
@@ -107,8 +119,12 @@
               </dt>
 
               <dd>
-                {{ ordonnance.dateExpiration
-                  |date('d/m/Y') }}
+                {% if ordonnance.dateExpiration %}
+                  {{ ordonnance.dateExpiration
+                    |date('d/m/Y') }}
+                {% else %}
+                  Non renseignée
+                {% endif %}
               </dd>
 
               <dt>
@@ -214,10 +230,38 @@
                   </dt>
 
                   <dd>
-                    {{ delivrance.commentaire
-                      |default('Aucun commentaire') }}
+                    {% if delivrance.commentaire %}
+                      {{ delivrance.commentaire }}
+                    {% else %}
+                      Aucun commentaire
+                    {% endif %}
                   </dd>
                 </dl>
+              {% endif %}
+            </section>
+
+            <section>
+              <h4>Document PDF</h4>
+
+              {% if is_granted(
+                'ORDONNANCE_DOWNLOAD',
+                ordonnance
+              ) %}
+                <p>
+                  <a href="{{ path(
+                    'app_ordonnance_pdf_telecharger',
+                    {
+                      idOrdonnance:
+                        ordonnance.idOrdonnance
+                    }
+                  ) }}">
+                    Télécharger le PDF
+                  </a>
+                </p>
+              {% else %}
+                <p>
+                  PDF indisponible.
+                </p>
               {% endif %}
             </section>
 

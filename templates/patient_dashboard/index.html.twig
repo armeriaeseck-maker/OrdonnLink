@@ -80,13 +80,10 @@
                 <td>
                   <form
                     method="post"
-                    action="{{ path(
-                      'app_patient_prise_en_charge_confirmer',
-                      {
-                        idPriseEnChargePatient:
-                          demande.idPriseEnChargePatient
-                      }
-                    ) }}"
+                    action="{{ path('app_patient_prise_en_charge_confirmer', {
+                      idPriseEnChargePatient:
+                        demande.idPriseEnChargePatient
+                    }) }}"
                     style="display: inline-block;"
                   >
                     <input
@@ -105,13 +102,10 @@
 
                   <form
                     method="post"
-                    action="{{ path(
-                      'app_patient_prise_en_charge_refuser',
-                      {
-                        idPriseEnChargePatient:
-                          demande.idPriseEnChargePatient
-                      }
-                    ) }}"
+                    action="{{ path('app_patient_prise_en_charge_refuser', {
+                      idPriseEnChargePatient:
+                        demande.idPriseEnChargePatient
+                    }) }}"
                     style="display: inline-block;"
                   >
                     <input
@@ -152,6 +146,7 @@
               <th>Diagnostic</th>
               <th>Statut</th>
               <th>Date d’expiration</th>
+              <th>PDF</th>
             </tr>
           </thead>
 
@@ -167,8 +162,12 @@
                 </td>
 
                 <td>
-                  {{ ordonnance.medecin.prenom }}
-                  {{ ordonnance.medecin.nom }}
+                  {% if ordonnance.medecin %}
+                    {{ ordonnance.medecin.prenom }}
+                    {{ ordonnance.medecin.nom }}
+                  {% else %}
+                    Non renseigné
+                  {% endif %}
                 </td>
 
                 <td>
@@ -180,7 +179,28 @@
                 </td>
 
                 <td>
-                  {{ ordonnance.dateExpiration|date('d/m/Y') }}
+                  {% if ordonnance.dateExpiration %}
+                    {{ ordonnance.dateExpiration|date('d/m/Y') }}
+                  {% else %}
+                    Non renseignée
+                  {% endif %}
+                </td>
+
+                <td>
+                  {% if is_granted(
+                    'ORDONNANCE_DOWNLOAD',
+                    ordonnance
+                  ) %}
+                    <a href="{{ path('app_ordonnance_pdf_telecharger', {
+                      idOrdonnance: ordonnance.idOrdonnance
+                    }) }}">
+                      Télécharger le PDF
+                    </a>
+                  {% else %}
+                    <span>
+                      Indisponible
+                    </span>
+                  {% endif %}
                 </td>
               </tr>
             {% endfor %}
