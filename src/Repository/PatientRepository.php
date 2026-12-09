@@ -11,56 +11,78 @@ use Doctrine\Persistence\ManagerRegistry;
  */
 class PatientRepository extends ServiceEntityRepository
 {
+    private const LIMITE_RECHERCHE = 20;
+
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, Patient::class);
     }
+
     /**
-     * @return list<\App\Entity\Patient>
+     * Recherche un patient à partir de son nom, prénom,
+     * adresse e-mail ou numéro de sécurité sociale.
+     *
+     * @return list<Patient>
      */
     public function rechercherPourMedecin(
         string $recherche
     ): array {
-        return $this->createQueryBuilder('p')
-            ->innerJoin('p.utilisateur', 'u')
+        $recherche = trim($recherche);
+
+        if (mb_strlen($recherche) < 2) {
+            return [];
+        }
+
+        return $this->createQueryBuilder('patient')
+            ->innerJoin('patient.utilisateur', 'utilisateur')
             ->andWhere(
-                'LOWER(p.nom) LIKE LOWER(:recherche)
-            OR LOWER(p.prenom) LIKE LOWER(:recherche)
-            OR LOWER(u.email) LIKE LOWER(:recherche)
-            OR p.numeroSecuriteSociale LIKE :recherche'
+                'LOWER(patient.nom) LIKE :recherche
+                OR LOWER(patient.prenom) LIKE :recherche
+                OR LOWER(utilisateur.email) LIKE :recherche
+                OR patient.numeroSecuriteSociale LIKE :recherche'
             )
             ->setParameter(
                 'recherche',
-                '%' . $recherche . '%'
+                '%' . mb_strtolower($recherche) . '%'
             )
-            ->orderBy('p.nom', 'ASC')
-            ->addOrderBy('p.prenom', 'ASC')
+            ->orderBy('patient.nom', 'ASC')
+            ->addOrderBy('patient.prenom', 'ASC')
+            ->setMaxResults(self::LIMITE_RECHERCHE)
             ->getQuery()
             ->getResult();
     }
 
-    //    /**
-    //     * @return Patient[] Returns an array of Patient objects
-    //     */
-    //    public function findByExampleField($value): array
-    //    {
-    //        return $this->createQueryBuilder('p')
-    //            ->andWhere('p.exampleField = :val')
-    //            ->setParameter('val', $value)
-    //            ->orderBy('p.id', 'ASC')
-    //            ->setMaxResults(10)
-    //            ->getQuery()
-    //            ->getResult()
-    //        ;
-    //    }
+    public function trouverParNumeroSecuriteSociale(
+        string $numeroSecuriteSociale
+    ): ?Patient {
+        $numeroNormalise = $this->normaliserNumeroSecuriteSociale(
+            $numeroSecuriteSociale
+        );
 
-    //    public function findOneBySomeField($value): ?Patient
-    //    {
-    //        return $this->createQueryBuilder('p')
-    //            ->andWhere('p.exampleField = :val')
-    //            ->setParameter('val', $value)
-    //            ->getQuery()
-    //            ->getOneOrNullResult()
-    //        ;
-    //    }
+        if ($numeroNormalise === '') {
+            return null;
+        }
+
+        return $this->findOneBy([
+            'numeroSecuriteSociale' => $numeroNormalise,
+        ]);
+    }
+
+    public function existeAvecNumeroSecuriteSociale(
+        string $numeroSecuriteSociale
+    ): bool {
+        return $this->trouverParNumeroSecuriteSociale(
+            $numeroSecuriteSociale
+        ) !== null;
+    }
+
+    private function normaliserNumeroSecuriteSociale(
+        string $numeroSecuriteSociale
+    ): string {
+        return (string) preg_replace(
+            '/\s+/',
+            '',
+            trim($numeroSecuriteSociale)
+        );
+    }
 }
