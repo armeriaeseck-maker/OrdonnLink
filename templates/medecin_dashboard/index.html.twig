@@ -64,7 +64,9 @@
         <h3>Résultats</h3>
 
         {% if patients is empty %}
-          <p>Aucun patient trouvé.</p>
+          <p>
+            Aucun patient trouvé.
+          </p>
 
           <p>
             L’ajout d’un nouveau patient sera disponible
@@ -79,7 +81,7 @@
                 <th>Email</th>
                 <th>Date de naissance</th>
                 <th>Prise en charge</th>
-                <th>Action</th>
+                <th>Actions</th>
               </tr>
             </thead>
 
@@ -90,9 +92,17 @@
                 ]|default('absente') %}
 
                 <tr>
-                  <td>{{ patient.nom }}</td>
-                  <td>{{ patient.prenom }}</td>
-                  <td>{{ patient.utilisateur.email }}</td>
+                  <td>
+                    {{ patient.nom }}
+                  </td>
+
+                  <td>
+                    {{ patient.prenom }}
+                  </td>
+
+                  <td>
+                    {{ patient.utilisateur.email }}
+                  </td>
 
                   <td>
                     {{ patient.dateNaissance|date('d/m/Y') }}
@@ -151,18 +161,26 @@
 
                     {% elseif etat == 'autorisee' %}
 
-                      <a href="{{ path(
-                        'app_medecin_ordonnance_new',
-                        {
-                          idPatient: patient.idPatient
-                        }
-                      ) }}">
-                        Créer une ordonnance
-                      </a>
+                      <p>
+                        <a href="{{ path(
+                          'app_medecin_patient_historique',
+                          {
+                            idPatient: patient.idPatient
+                          }
+                        ) }}">
+                          Consulter l’historique
+                        </a>
+                      </p>
 
                       <p>
-                        L’accès à l’historique sera ajouté
-                        à l’étape suivante.
+                        <a href="{{ path(
+                          'app_medecin_ordonnance_new',
+                          {
+                            idPatient: patient.idPatient
+                          }
+                        ) }}">
+                          Créer une ordonnance
+                        </a>
                       </p>
 
                     {% endif %}

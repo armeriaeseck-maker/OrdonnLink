@@ -1,0 +1,252 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}
+  Historique du patient | OrdonnLink
+{% endblock %}
+
+{% block body %}
+  <main>
+    <h1>Historique OrdonnLink du patient</h1>
+
+    <section>
+      <h2>Patient</h2>
+
+      <p>
+        <strong>Nom :</strong>
+        {{ patient.nom }}
+      </p>
+
+      <p>
+        <strong>Prénom :</strong>
+        {{ patient.prenom }}
+      </p>
+
+      <p>
+        <strong>Date de naissance :</strong>
+        {{ patient.dateNaissance|date('d/m/Y') }}
+      </p>
+    </section>
+
+    <section>
+      <h2>Médecin consultant</h2>
+
+      <p>
+        {{ medecin.prenom }} {{ medecin.nom }}
+      </p>
+
+      <p>
+        <strong>Spécialité :</strong>
+        {{ medecin.specialite }}
+      </p>
+    </section>
+
+    <section>
+      <h2>Historique des ordonnances</h2>
+
+      <p>
+        Cet historique est affiché en lecture seule.
+      </p>
+
+      {% if ordonnances is empty %}
+        <p>
+          Aucune ordonnance n’est disponible pour ce patient.
+        </p>
+      {% else %}
+        {% for ordonnance in ordonnances %}
+          {% set idOrdonnance =
+            ordonnance.idOrdonnance %}
+
+          {% set prescriptions =
+            prescriptionsParOrdonnance[
+              idOrdonnance
+            ]|default([]) %}
+
+          {% set delivrance =
+            delivrancesParOrdonnance[
+              idOrdonnance
+            ]|default(null) %}
+
+          <article style="
+            margin-bottom: 24px;
+            padding: 16px;
+            border: 1px solid #444;
+          ">
+            <h3>
+              Ordonnance n° {{ idOrdonnance }}
+            </h3>
+
+            <dl>
+              <dt>
+                <strong>Médecin prescripteur</strong>
+              </dt>
+
+              <dd>
+                {{ ordonnance.medecin.prenom }}
+                {{ ordonnance.medecin.nom }}
+              </dd>
+
+              <dt>
+                <strong>Spécialité</strong>
+              </dt>
+
+              <dd>
+                {{ ordonnance.medecin.specialite }}
+              </dd>
+
+              <dt>
+                <strong>Date de création</strong>
+              </dt>
+
+              <dd>
+                {{ ordonnance.dateCreation
+                  |date('d/m/Y H:i') }}
+              </dd>
+
+              <dt>
+                <strong>Date d’expiration</strong>
+              </dt>
+
+              <dd>
+                {{ ordonnance.dateExpiration
+                  |date('d/m/Y') }}
+              </dd>
+
+              <dt>
+                <strong>Statut</strong>
+              </dt>
+
+              <dd>
+                {{ ordonnance.statut }}
+              </dd>
+
+              <dt>
+                <strong>Diagnostic</strong>
+              </dt>
+
+              <dd>
+                {{ ordonnance.diagnostic }}
+              </dd>
+            </dl>
+
+            <section>
+              <h4>Prescriptions</h4>
+
+              {% if prescriptions is empty %}
+                <p>
+                  Aucune prescription n’est associée
+                  à cette ordonnance.
+                </p>
+              {% else %}
+                <table border="1" cellpadding="8">
+                  <thead>
+                    <tr>
+                      <th>Médicament</th>
+                      <th>Dosage</th>
+                      <th>Posologie</th>
+                      <th>Durée</th>
+                      <th>Quantité</th>
+                      <th>Instructions</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {% for prescription in prescriptions %}
+                      <tr>
+                        <td>
+                          {{ prescription.nomMedicament }}
+                        </td>
+
+                        <td>
+                          {{ prescription.dosage }}
+                        </td>
+
+                        <td>
+                          {{ prescription.posologie }}
+                        </td>
+
+                        <td>
+                          {{ prescription.dureeTraitement }}
+                        </td>
+
+                        <td>
+                          {{ prescription.quantite }}
+                        </td>
+
+                        <td>
+                          {{ prescription.instruction }}
+                        </td>
+                      </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              {% endif %}
+            </section>
+
+            <section>
+              <h4>Délivrance</h4>
+
+              {% if delivrance is null %}
+                <p>
+                  Cette ordonnance n’a pas encore
+                  de délivrance enregistrée.
+                </p>
+              {% else %}
+                <dl>
+                  <dt>
+                    <strong>Date de délivrance</strong>
+                  </dt>
+
+                  <dd>
+                    {{ delivrance.dateDelivrance
+                      |date('d/m/Y H:i') }}
+                  </dd>
+
+                  <dt>
+                    <strong>Statut</strong>
+                  </dt>
+
+                  <dd>
+                    {{ delivrance.statut }}
+                  </dd>
+
+                  <dt>
+                    <strong>Commentaire</strong>
+                  </dt>
+
+                  <dd>
+                    {{ delivrance.commentaire
+                      |default('Aucun commentaire') }}
+                  </dd>
+                </dl>
+              {% endif %}
+            </section>
+
+            <p>
+              <em>
+                Consultation uniquement. Aucune modification
+                n’est disponible depuis cet historique.
+              </em>
+            </p>
+          </article>
+        {% endfor %}
+      {% endif %}
+    </section>
+
+    <p>
+      <a href="{{ path(
+        'app_medecin_dashboard',
+        {
+          recherche: patient.nom
+        }
+      ) }}">
+        Retour aux résultats
+      </a>
+    </p>
+
+    <p>
+      <a href="{{ path('app_logout') }}">
+        Se déconnecter
+      </a>
+    </p>
+  </main>
+{% endblock %}
