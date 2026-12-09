@@ -227,7 +227,9 @@ final class MedecinOrdonnanceController extends AbstractController
         #[MapEntity(id: 'idOrdonnance')]
         Ordonnance $ordonnance,
         Request $request,
-        PrescriptionRepository $prescriptionRepository
+        PrescriptionRepository $prescriptionRepository,
+        OrdonnancePdfGenerator $pdfGenerator,
+        PriseEnChargeService $priseEnChargeService
     ): Response {
         $utilisateur = $this->getUser();
 
@@ -275,7 +277,7 @@ final class MedecinOrdonnanceController extends AbstractController
         /*
          * L’objet Prescription existant est transmis au
          * sous-formulaire. Le formulaire ne crée donc pas
-         * une deuxième prescription.
+         * une nouvelle prescription.
          */
         $formulaire = $this->createForm(
             OrdonnanceType::class,
@@ -290,17 +292,144 @@ final class MedecinOrdonnanceController extends AbstractController
 
         $formulaire->handleRequest($request);
 
-        /*
-         * Aucun enregistrement n’est encore effectué.
-         * Cette étape sert uniquement à valider :
-         *
-         * - le préremplissage de l’ordonnance ;
-         * - le préremplissage de la prescription existante ;
-         * - le contrôle ORDONNANCE_EDIT.
-         *
-         * L’enregistrement et la régénération du PDF seront
-         * ajoutés après validation visuelle du formulaire.
-         */
+        if (
+            $formulaire->isSubmitted()
+            && $formulaire->isValid()
+        ) {
+            $prescriptionModifiee = $formulaire
+                ->get('prescription')
+                ->getData();
+
+            /*
+             * Le formulaire doit conserver l’instance existante
+             * afin de ne pas créer une prescription en double.
+             */
+            if ($prescriptionModifiee !== $prescription) {
+                throw new \LogicException(
+                    'La prescription soumise ne correspond pas à la prescription existante.'
+                );
+            }
+
+            /*
+             * Le patient et le médecin restent ceux qui étaient
+             * déjà rattachés à l’ordonnance. Ces relations ne
+             * sont pas exposées dans le formulaire.
+             */
+            if (
+                !$ordonnance->getPatient() instanceof Patient
+                || $ordonnance->getMedecin() === null
+            ) {
+                throw new \LogicException(
+                    'L’ordonnance ne possède pas les rattachements requis.'
+                );
+            }
+
+            $fichierPdf = $ordonnance->getFichierPDF();
+
+            if (
+                $fichierPdf === null
+                || trim($fichierPdf) === ''
+            ) {
+                throw new \LogicException(
+                    'Aucun PDF n’est associé à cette ordonnance.'
+                );
+            }
+
+            /*
+             * Le fichier existant doit être présent dans le
+             * stockage privé avant son remplacement.
+             */
+            if (!$pdfGenerator->existe($fichierPdf)) {
+                throw $this->createNotFoundException(
+                    'Le PDF privé de cette ordonnance est introuvable.'
+                );
+            }
+
+            $nomPdf = basename($fichierPdf);
+
+            $cheminPdf = $pdfGenerator
+                ->obtenirCheminAbsolu($nomPdf);
+
+            /*
+             * L’ancien PDF est conservé en mémoire afin de
+             * pouvoir être restauré si la génération du nouveau
+             * document ou l’enregistrement échoue.
+             */
+            $ancienPdf = file_get_contents($cheminPdf);
+
+            if ($ancienPdf === false) {
+                throw new \RuntimeException(
+                    'Impossible de sauvegarder temporairement l’ancien PDF.'
+                );
+            }
+
+            try {
+                /*
+                 * Le générateur écrase le fichier privé existant
+                 * avec un PDF produit à partir des données
+                 * modifiées et validées.
+                 */
+                $nomPdfGenere = $pdfGenerator->generer(
+                    $ordonnance,
+                    $prescription,
+                    $nomPdf
+                );
+
+                $ordonnance->setFichierPDF(
+                    $nomPdfGenere
+                );
+
+                /*
+                 * Cette méthode ajoute la trace d’activité,
+                 * puis appelle flush().
+                 *
+                 * Ce flush enregistre :
+                 *
+                 * - l’ordonnance modifiée ;
+                 * - la prescription existante modifiée ;
+                 * - la trace MODIFICATION_ORDONNANCE.
+                 */
+                $priseEnChargeService
+                    ->journaliserModificationOrdonnance(
+                        ordonnance: $ordonnance,
+                        utilisateur: $utilisateur,
+                        adresseIp: $request->getClientIp()
+                    );
+            } catch (\Throwable $exception) {
+                /*
+                 * Si la génération ou l’enregistrement échoue,
+                 * la version précédente du PDF est restaurée.
+                 */
+                $restauration = file_put_contents(
+                    $cheminPdf,
+                    $ancienPdf
+                );
+
+                if ($restauration === false) {
+                    throw new \RuntimeException(
+                        'La modification a échoué et l’ancien PDF n’a pas pu être restauré.',
+                        0,
+                        $exception
+                    );
+                }
+
+                throw $exception;
+            }
+
+            $this->addFlash(
+                'success',
+                'L’ordonnance a été modifiée et son PDF a été régénéré.'
+            );
+
+            return $this->redirectToRoute(
+                'app_ordonnance_consulter',
+                [
+                    'idOrdonnance' => $ordonnance
+                        ->getIdOrdonnance(),
+                ]
+            );
+        }
+
         return $this->render(
             'medecin_ordonnance/edit.html.twig',
             [
