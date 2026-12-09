@@ -2,6 +2,8 @@
 
 namespace App\Repository;
 
+use App\Entity\Medecin;
+use App\Entity\Patient;
 use App\Entity\PriseEnChargePatient;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -11,33 +13,134 @@ use Doctrine\Persistence\ManagerRegistry;
  */
 class PriseEnChargePatientRepository extends ServiceEntityRepository
 {
+    public const ETAT_ABSENTE = 'absente';
+    public const ETAT_EN_ATTENTE = 'en_attente';
+    public const ETAT_AUTORISEE = 'autorisee';
+    public const ETAT_CLOTUREE = 'cloturee';
+
     public function __construct(ManagerRegistry $registry)
     {
-        parent::__construct($registry, PriseEnChargePatient::class);
+        parent::__construct(
+            $registry,
+            PriseEnChargePatient::class
+        );
     }
 
-//    /**
-//     * @return PriseEnChargePatient[] Returns an array of PriseEnChargePatient objects
-//     */
-//    public function findByExampleField($value): array
-//    {
-//        return $this->createQueryBuilder('p')
-//            ->andWhere('p.exampleField = :val')
-//            ->setParameter('val', $value)
-//            ->orderBy('p.id', 'ASC')
-//            ->setMaxResults(10)
-//            ->getQuery()
-//            ->getResult()
-//        ;
-//    }
+    public function trouverPourMedecinEtPatient(
+        Medecin $medecin,
+        Patient $patient
+    ): ?PriseEnChargePatient {
+        return $this->findOneBy([
+            'medecin' => $medecin,
+            'patient' => $patient,
+        ]);
+    }
 
-//    public function findOneBySomeField($value): ?PriseEnChargePatient
-//    {
-//        return $this->createQueryBuilder('p')
-//            ->andWhere('p.exampleField = :val')
-//            ->setParameter('val', $value)
-//            ->getQuery()
-//            ->getOneOrNullResult()
-//        ;
-//    }
+    public function determinerEtat(
+        Medecin $medecin,
+        Patient $patient
+    ): string {
+        $priseEnCharge = $this->trouverPourMedecinEtPatient(
+            $medecin,
+            $patient
+        );
+
+        if ($priseEnCharge === null) {
+            return self::ETAT_ABSENTE;
+        }
+
+        if (!$priseEnCharge->isActif()) {
+            return self::ETAT_CLOTUREE;
+        }
+
+        if (!$priseEnCharge->isAutorisationConfirmee()) {
+            return self::ETAT_EN_ATTENTE;
+        }
+
+        return self::ETAT_AUTORISEE;
+    }
+
+    public function priseEnChargeAutorisee(
+        Medecin $medecin,
+        Patient $patient
+    ): bool {
+        return $this->determinerEtat(
+            $medecin,
+            $patient
+        ) === self::ETAT_AUTORISEE;
+    }
+
+    /**
+     * @return list<PriseEnChargePatient>
+     */
+    public function trouverDemandesEnAttentePourPatient(
+        Patient $patient
+    ): array {
+        return $this->findBy(
+            [
+                'patient' => $patient,
+                'actif' => true,
+                'autorisationConfirmee' => false,
+            ],
+            ['dateDebut' => 'DESC']
+        );
+    }
+
+    /**
+     * @return list<PriseEnChargePatient>
+     */
+    public function trouverActivesPourMedecin(
+        Medecin $medecin
+    ): array {
+        return $this->findBy(
+            [
+                'medecin' => $medecin,
+                'actif' => true,
+                'autorisationConfirmee' => true,
+            ],
+            ['dateDebut' => 'DESC']
+        );
+    }
+
+    /**
+     * @return list<PriseEnChargePatient>
+     */
+    public function trouverActivesPourPatient(
+        Patient $patient
+    ): array {
+        return $this->findBy(
+            [
+                'patient' => $patient,
+                'actif' => true,
+                'autorisationConfirmee' => true,
+            ],
+            ['dateDebut' => 'DESC']
+        );
+    }
+
+    /**
+     * @return list<Patient>
+     */
+    public function trouverPatientsAutorisesPourMedecin(
+        Medecin $medecin
+    ): array {
+        return $this->createQueryBuilder('priseEnCharge')
+            ->select('patient')
+            ->innerJoin(
+                'priseEnCharge.patient',
+                'patient'
+            )
+            ->andWhere('priseEnCharge.medecin = :medecin')
+            ->andWhere('priseEnCharge.actif = :actif')
+            ->andWhere(
+                'priseEnCharge.autorisationConfirmee = :autorisee'
+            )
+            ->setParameter('medecin', $medecin)
+            ->setParameter('actif', true)
+            ->setParameter('autorisee', true)
+            ->orderBy('patient.nom', 'ASC')
+            ->addOrderBy('patient.prenom', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
 }
