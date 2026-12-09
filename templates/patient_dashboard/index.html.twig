@@ -8,21 +8,147 @@
   <main>
     <h1>Espace patient</h1>
 
-    <p>Bienvenue {{ patient.prenom }} {{ patient.nom }}.</p>
+    {% for message in app.flashes('success') %}
+      <div style="
+        padding: 10px;
+        margin-bottom: 15px;
+        background-color: #d1e7dd;
+        color: #0f5132;
+      ">
+        {{ message }}
+      </div>
+    {% endfor %}
 
-    <p>Compte : {{ app.user.userIdentifier }}</p>
+    {% for message in app.flashes('warning') %}
+      <div style="
+        padding: 10px;
+        margin-bottom: 15px;
+        background-color: #fff3cd;
+        color: #664d03;
+      ">
+        {{ message }}
+      </div>
+    {% endfor %}
+
+    <p>
+      Bienvenue {{ patient.prenom }} {{ patient.nom }}.
+    </p>
+
+    <p>
+      Compte : {{ app.user.userIdentifier }}
+    </p>
+
+    <section>
+      <h2>Demandes de prise en charge</h2>
+
+      {% if demandesEnAttente is empty %}
+        <p>
+          Aucune demande de prise en charge n’est en attente.
+        </p>
+      {% else %}
+        <p>
+          Autorisez uniquement les médecins qui assurent
+          réellement votre prise en charge.
+        </p>
+
+        <table border="1" cellpadding="8">
+          <thead>
+            <tr>
+              <th>Médecin</th>
+              <th>Spécialité</th>
+              <th>Date de la demande</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            {% for demande in demandesEnAttente %}
+              <tr>
+                <td>
+                  {{ demande.medecin.prenom }}
+                  {{ demande.medecin.nom }}
+                </td>
+
+                <td>
+                  {{ demande.medecin.specialite }}
+                </td>
+
+                <td>
+                  {{ demande.dateDebut|date('d/m/Y H:i') }}
+                </td>
+
+                <td>
+                  <form
+                    method="post"
+                    action="{{ path(
+                      'app_patient_prise_en_charge_confirmer',
+                      {
+                        idPriseEnChargePatient:
+                          demande.idPriseEnChargePatient
+                      }
+                    ) }}"
+                    style="display: inline-block;"
+                  >
+                    <input
+                      type="hidden"
+                      name="_token"
+                      value="{{ csrf_token(
+                        'confirmer-prise-en-charge-'
+                        ~ demande.idPriseEnChargePatient
+                      ) }}"
+                    >
+
+                    <button type="submit">
+                      Autoriser
+                    </button>
+                  </form>
+
+                  <form
+                    method="post"
+                    action="{{ path(
+                      'app_patient_prise_en_charge_refuser',
+                      {
+                        idPriseEnChargePatient:
+                          demande.idPriseEnChargePatient
+                      }
+                    ) }}"
+                    style="display: inline-block;"
+                  >
+                    <input
+                      type="hidden"
+                      name="_token"
+                      value="{{ csrf_token(
+                        'refuser-prise-en-charge-'
+                        ~ demande.idPriseEnChargePatient
+                      ) }}"
+                    >
+
+                    <button type="submit">
+                      Refuser
+                    </button>
+                  </form>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% endif %}
+    </section>
 
     <section>
       <h2>Mes ordonnances</h2>
 
       {% if ordonnances is empty %}
-        <p>Aucune ordonnance n’est disponible pour le moment.</p>
+        <p>
+          Aucune ordonnance n’est disponible pour le moment.
+        </p>
       {% else %}
         <table border="1" cellpadding="8">
           <thead>
             <tr>
               <th>Identifiant</th>
               <th>Date de création</th>
+              <th>Médecin prescripteur</th>
               <th>Diagnostic</th>
               <th>Statut</th>
               <th>Date d’expiration</th>
@@ -32,15 +158,30 @@
           <tbody>
             {% for ordonnance in ordonnances %}
               <tr>
-                <td>{{ ordonnance.idOrdonnance }}</td>
+                <td>
+                  {{ ordonnance.idOrdonnance }}
+                </td>
 
-                <td>{{ ordonnance.dateCreation|date('d/m/Y H:i') }}</td>
+                <td>
+                  {{ ordonnance.dateCreation|date('d/m/Y H:i') }}
+                </td>
 
-                <td>{{ ordonnance.diagnostic }}</td>
+                <td>
+                  {{ ordonnance.medecin.prenom }}
+                  {{ ordonnance.medecin.nom }}
+                </td>
 
-                <td>{{ ordonnance.statut }}</td>
+                <td>
+                  {{ ordonnance.diagnostic }}
+                </td>
 
-                <td>{{ ordonnance.dateExpiration|date('d/m/Y') }}</td>
+                <td>
+                  {{ ordonnance.statut }}
+                </td>
+
+                <td>
+                  {{ ordonnance.dateExpiration|date('d/m/Y') }}
+                </td>
               </tr>
             {% endfor %}
           </tbody>
@@ -49,7 +190,9 @@
     </section>
 
     <p>
-      <a href="{{ path('app_logout') }}">Se déconnecter</a>
+      <a href="{{ path('app_logout') }}">
+        Se déconnecter
+      </a>
     </p>
   </main>
 {% endblock %}
