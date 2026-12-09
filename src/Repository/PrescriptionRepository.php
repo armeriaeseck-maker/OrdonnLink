@@ -2,6 +2,7 @@
 
 namespace App\Repository;
 
+use App\Entity\Ordonnance;
 use App\Entity\Prescription;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -13,31 +14,58 @@ class PrescriptionRepository extends ServiceEntityRepository
 {
     public function __construct(ManagerRegistry $registry)
     {
-        parent::__construct($registry, Prescription::class);
+        parent::__construct(
+            $registry,
+            Prescription::class
+        );
     }
 
-//    /**
-//     * @return Prescription[] Returns an array of Prescription objects
-//     */
-//    public function findByExampleField($value): array
-//    {
-//        return $this->createQueryBuilder('p')
-//            ->andWhere('p.exampleField = :val')
-//            ->setParameter('val', $value)
-//            ->orderBy('p.id', 'ASC')
-//            ->setMaxResults(10)
-//            ->getQuery()
-//            ->getResult()
-//        ;
-//    }
+    /**
+     * @return list<Prescription>
+     */
+    public function trouverPourOrdonnance(
+        Ordonnance $ordonnance
+    ): array {
+        return $this->findBy(
+            ['ordonnance' => $ordonnance],
+            ['idPrescription' => 'ASC']
+        );
+    }
 
-//    public function findOneBySomeField($value): ?Prescription
-//    {
-//        return $this->createQueryBuilder('p')
-//            ->andWhere('p.exampleField = :val')
-//            ->setParameter('val', $value)
-//            ->getQuery()
-//            ->getOneOrNullResult()
-//        ;
-//    }
+    /**
+     * @param list<Ordonnance> $ordonnances
+     *
+     * @return list<Prescription>
+     */
+    public function trouverPourOrdonnances(
+        array $ordonnances
+    ): array {
+        if ($ordonnances === []) {
+            return [];
+        }
+
+        return $this->createQueryBuilder('prescription')
+            ->addSelect('ordonnance')
+            ->innerJoin(
+                'prescription.ordonnance',
+                'ordonnance'
+            )
+            ->andWhere(
+                'prescription.ordonnance IN (:ordonnances)'
+            )
+            ->setParameter(
+                'ordonnances',
+                $ordonnances
+            )
+            ->orderBy(
+                'ordonnance.dateCreation',
+                'DESC'
+            )
+            ->addOrderBy(
+                'prescription.idPrescription',
+                'ASC'
+            )
+            ->getQuery()
+            ->getResult();
+    }
 }
