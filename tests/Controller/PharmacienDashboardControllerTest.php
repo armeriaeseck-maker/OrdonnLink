@@ -8,6 +8,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
+
 final class PharmacienDashboardControllerTest extends WebTestCase
 {
     private KernelBrowser $client;
@@ -210,10 +211,6 @@ final class PharmacienDashboardControllerTest extends WebTestCase
             )
         );
 
-        /*
-         * Donne un échec lisible tant que le formulaire
-         * de délivrance n’est pas encore implémenté.
-         */
         self::assertCount(
             1,
             $formulaires,
@@ -318,10 +315,6 @@ final class PharmacienDashboardControllerTest extends WebTestCase
             $nombreDelivrances
         );
 
-        /*
-         * Protection contre toute exécution accidentelle
-         * dans la base de développement.
-         */
         self::assertSame(
             'ordonnlink_test',
             (string) $connection->fetchOne(
@@ -329,6 +322,7 @@ final class PharmacienDashboardControllerTest extends WebTestCase
             )
         );
     }
+
     public function testPharmacienNePeutPasDelivrerDeuxFoisLaMemeOrdonnance(): void
     {
         $donnees = $this->dataFactory->creer();
@@ -393,8 +387,8 @@ final class PharmacienDashboardControllerTest extends WebTestCase
         );
 
         /*
-     * Première délivrance autorisée.
-     */
+         * Première délivrance autorisée.
+         */
         $this->client->submit(
             $formulaire
         );
@@ -404,11 +398,159 @@ final class PharmacienDashboardControllerTest extends WebTestCase
         );
 
         /*
-     * Deuxième tentative avec le même pharmacien,
-     * la même ordonnance et un jeton CSRF valide.
-     *
-     * L’ordonnance étant désormais DELIVREE,
-     * le voter doit refuser la nouvelle opération.
+         * L’ordonnance étant désormais DELIVREE,
+         * une deuxième tentative doit être refusée.
+         */
+        $this->client->request(
+            'POST',
+            $urlDelivrance,
+            [
+                '_token' => $jetonCsrf,
+            ]
+        );
+
+        self::assertResponseStatusCodeSame(
+            403
+        );
+
+        $connection = $this->entityManager
+            ->getConnection();
+
+        $nombreDelivrances = (int) $connection->fetchOne(
+            <<<'SQL'
+                SELECT COUNT(*)
+                FROM delivrance
+                WHERE fk_Ordonnance = :ordonnance
+            SQL,
+            [
+                'ordonnance' => $idOrdonnance,
+            ]
+        );
+
+        self::assertSame(
+            1,
+            $nombreDelivrances
+        );
+
+        $statutOrdonnance = $connection->fetchOne(
+            <<<'SQL'
+                SELECT statut
+                FROM ordonnance
+                WHERE idOrdonnance = :ordonnance
+            SQL,
+            [
+                'ordonnance' => $idOrdonnance,
+            ]
+        );
+
+        self::assertSame(
+            'DELIVREE',
+            (string) $statutOrdonnance
+        );
+
+        self::assertSame(
+            'ordonnlink_test',
+            (string) $connection->fetchOne(
+                'SELECT DATABASE()'
+            )
+        );
+    }
+    public function testPharmacienNePeutPasDelivrerUneOrdonnanceExpiree(): void
+    {
+        $donnees = $this->dataFactory->creer();
+
+        $utilisateurPharmacien =
+            $donnees['utilisateurPharmacien'];
+
+        $ordonnance =
+            $donnees['ordonnance'];
+
+        $idOrdonnance =
+            $ordonnance->getIdOrdonnance();
+
+        if ($idOrdonnance === null) {
+            self::fail(
+                'L’ordonnance de test doit être enregistrée.'
+            );
+        }
+
+        $this->client->loginUser(
+            $utilisateurPharmacien,
+            'main'
+        );
+
+        $urlConsultation = sprintf(
+            '/ordonnances/%d',
+            $idOrdonnance
+        );
+
+        $urlDelivrance = sprintf(
+            '/pharmacien/ordonnances/%d/delivrer',
+            $idOrdonnance
+        );
+
+        /*
+     * L’ordonnance est encore ACTIVE et non expirée.
+     * Nous récupérons donc un véritable jeton CSRF
+     * depuis le formulaire réellement rendu.
+     */
+        $crawler = $this->client->request(
+            'GET',
+            $urlConsultation
+        );
+
+        self::assertResponseIsSuccessful();
+
+        $formulaires = $crawler->filter(
+            sprintf(
+                'form[action="%s"]',
+                $urlDelivrance
+            )
+        );
+
+        self::assertCount(
+            1,
+            $formulaires
+        );
+
+        $formulaire = $formulaires->form();
+
+        $jetonCsrf = (string) $formulaire['_token']
+            ->getValue();
+
+        self::assertNotSame(
+            '',
+            $jetonCsrf
+        );
+
+        /*
+     * L’ordonnance reste ACTIVE, mais sa date
+     * d’expiration est maintenant placée dans le passé.
+     */
+        $ordonnance->setDateExpiration(
+            new \DateTimeImmutable(
+                'yesterday'
+            )
+        );
+
+        $this->entityManager->flush();
+
+        /*
+     * Une ordonnance expirée ne doit plus pouvoir être
+     * consultée par le pharmacien.
+     */
+        $this->client->request(
+            'GET',
+            $urlConsultation
+        );
+
+        self::assertResponseStatusCodeSame(
+            403
+        );
+
+        /*
+     * Même avec le véritable jeton CSRF obtenu avant
+     * l’expiration, l’accès POST direct doit être refusé.
      */
         $this->client->request(
             'POST',
@@ -437,7 +579,7 @@ final class PharmacienDashboardControllerTest extends WebTestCase
         );
 
         self::assertSame(
-            1,
+            0,
             $nombreDelivrances
         );
 
@@ -453,7 +595,7 @@ final class PharmacienDashboardControllerTest extends WebTestCase
         );
 
         self::assertSame(
-            'DELIVREE',
+            'ACTIVE',
             (string) $statutOrdonnance
         );
 
