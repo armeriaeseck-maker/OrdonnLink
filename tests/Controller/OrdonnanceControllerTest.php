@@ -3,8 +3,8 @@
 namespace App\Tests\Controller;
 
 use App\Tests\Factory\OrdonnanceTestDataFactory;
+use App\Tests\Support\DatabaseTestHelper;
 use Doctrine\ORM\EntityManagerInterface;
-use Doctrine\ORM\Tools\SchemaTool;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
@@ -26,81 +26,8 @@ final class OrdonnanceControllerTest extends WebTestCase
             EntityManagerInterface::class
         );
 
-        $this->entityManager
-            ->getConfiguration()
-            ->setUseSchemaEditorApi(true);
-
-        $connection = $this->entityManager
-            ->getConnection();
-
-        /*
-         * Protection obligatoire : les tests destructifs
-         * doivent uniquement s’exécuter dans ordonnlink_test.
-         */
-        $baseCourante = $connection
-            ->executeQuery(
-                'SELECT DATABASE()'
-            )
-            ->fetchOne();
-
-        if ($baseCourante !== 'ordonnlink_test') {
-            throw new \RuntimeException(
-                sprintf(
-                    'Base de test incorrecte : %s.',
-                    (string) $baseCourante
-                )
-            );
-        }
-
-        /*
-         * Suppression de toutes les tables de la base test.
-         */
-        $connection->executeStatement(
-            'SET FOREIGN_KEY_CHECKS = 0'
-        );
-
-        try {
-            $tables = $connection
-                ->executeQuery('SHOW TABLES')
-                ->fetchFirstColumn();
-
-            foreach ($tables as $table) {
-                if (!is_string($table)) {
-                    continue;
-                }
-
-                $nomTableSecurise = str_replace(
-                    '`',
-                    '``',
-                    $table
-                );
-
-                $connection->executeStatement(
-                    sprintf(
-                        'DROP TABLE IF EXISTS `%s`',
-                        $nomTableSecurise
-                    )
-                );
-            }
-        } finally {
-            $connection->executeStatement(
-                'SET FOREIGN_KEY_CHECKS = 1'
-            );
-        }
-
-        /*
-         * Reconstruction du schéma depuis le mapping actuel.
-         */
-        $schemaTool = new SchemaTool(
+        DatabaseTestHelper::reconstruireSchema(
             $this->entityManager
-        );
-
-        $metadata = $this->entityManager
-            ->getMetadataFactory()
-            ->getAllMetadata();
-
-        $schemaTool->createSchema(
-            $metadata
         );
 
         $this->dataFactory = new OrdonnanceTestDataFactory(
