@@ -9,6 +9,8 @@ use App\Repository\PatientRepository;
 use App\Repository\PriseEnChargePatientRepository;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Authorization\Voter\Voter;
+use App\Repository\DelivranceRepository;
+use App\Repository\PharmacienRepository;
 
 final class OrdonnanceVoter extends Voter
 {
@@ -20,9 +22,12 @@ final class OrdonnanceVoter extends Voter
         private readonly PatientRepository $patientRepository,
         private readonly MedecinRepository $medecinRepository,
         private readonly PriseEnChargePatientRepository
-            $priseEnChargeRepository
-    ) {
-    }
+        $priseEnChargeRepository,
+        private readonly PharmacienRepository
+        $pharmacienRepository,
+        private readonly DelivranceRepository
+        $delivranceRepository
+    ) {}
 
     protected function supports(
         string $attribute,
@@ -84,7 +89,16 @@ final class OrdonnanceVoter extends Voter
             return true;
         }
 
-        return $this->estMedecinAutorise(
+        if (
+            $this->estMedecinAutorise(
+                $ordonnance,
+                $utilisateur
+            )
+        ) {
+            return true;
+        }
+
+        return $this->estPharmacienAutorise(
             $ordonnance,
             $utilisateur
         );
@@ -94,16 +108,24 @@ final class OrdonnanceVoter extends Voter
         Ordonnance $ordonnance,
         Utilisateur $utilisateur
     ): bool {
-        /*
-         * Les règles de téléchargement sont actuellement
-         * identiques aux règles de consultation.
-         */
-        return $this->peutConsulter(
+        if (
+            $this->estPharmacienAutorise(
+                $ordonnance,
+                $utilisateur
+            )
+        ) {
+            return false;
+        }
+
+        return $this->estPatientProprietaire(
             $ordonnance,
             $utilisateur
-        );
+        )
+            || $this->estMedecinAutorise(
+                $ordonnance,
+                $utilisateur
+            );
     }
-
     private function peutModifier(
         Ordonnance $ordonnance,
         Utilisateur $utilisateur
@@ -137,6 +159,35 @@ final class OrdonnanceVoter extends Voter
         return strtoupper(
             (string) $ordonnance->getStatut()
         ) === 'ACTIVE';
+    }
+    private function estPharmacienAutorise(
+        Ordonnance $ordonnance,
+        Utilisateur $utilisateur
+    ): bool {
+        $pharmacienConnecte = $this->pharmacienRepository
+            ->findOneBy([
+                'utilisateur' => $utilisateur,
+            ]);
+
+        if ($pharmacienConnecte === null) {
+            return false;
+        }
+
+        if (
+            strtoupper(
+                (string) $ordonnance->getStatut()
+            ) !== 'ACTIVE'
+        ) {
+            return false;
+        }
+
+        if ($ordonnance->estExpiree()) {
+            return false;
+        }
+
+        return $this->delivranceRepository
+            ->trouverPourOrdonnance($ordonnance)
+            === null;
     }
 
     private function estPatientProprietaire(

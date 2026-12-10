@@ -215,7 +215,7 @@ final class OrdonnanceVoterTest extends KernelTestCase
         );
     }
 
-    public function testPharmacienNePeutPasConsulterOrdonnance(): void
+    public function testPharmacienConsulteOrdonnanceActive(): void
     {
         $donnees = $this->dataFactory->creer();
 
@@ -223,16 +223,9 @@ final class OrdonnanceVoterTest extends KernelTestCase
             $donnees['utilisateurPharmacien']
         );
 
-        self::assertFalse(
+        self::assertTrue(
             $this->authorizationChecker->isGranted(
                 OrdonnanceVoter::VIEW,
-                $donnees['ordonnance']
-            )
-        );
-
-        self::assertFalse(
-            $this->authorizationChecker->isGranted(
-                OrdonnanceVoter::DOWNLOAD,
                 $donnees['ordonnance']
             )
         );
@@ -258,7 +251,7 @@ final class OrdonnanceVoterTest extends KernelTestCase
             $token
         );
     }
-    public function testPharmacienPourraConsulterOrdonnanceActive(): void
+    public function testPharmacienConsulteSansTelecharger(): void
     {
         $donnees = $this->dataFactory->creer();
 
@@ -269,6 +262,13 @@ final class OrdonnanceVoterTest extends KernelTestCase
         self::assertTrue(
             $this->authorizationChecker->isGranted(
                 OrdonnanceVoter::VIEW,
+                $donnees['ordonnance']
+            )
+        );
+
+        self::assertFalse(
+            $this->authorizationChecker->isGranted(
+                OrdonnanceVoter::DOWNLOAD,
                 $donnees['ordonnance']
             )
         );

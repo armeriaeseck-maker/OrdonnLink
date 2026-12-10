@@ -100,7 +100,7 @@ final class PharmacienDashboardControllerTest extends WebTestCase
                 ->getUserIdentifier()
         );
     }
-    public function testPharmacienNePeutPasEncoreConsulterUneOrdonnance(): void
+    public function testPharmacienPeutConsulterUneOrdonnanceActive(): void
     {
         $donnees = $this->dataFactory->creer();
 
@@ -123,6 +123,21 @@ final class PharmacienDashboardControllerTest extends WebTestCase
             )
         );
 
-        self::assertResponseStatusCodeSame(403);
+        self::assertResponseIsSuccessful();
+
+        self::assertSelectorTextContains(
+            'body',
+            'Ordonnance n°'
+        );
+
+        self::assertSelectorTextContains(
+            'body',
+            'Prescriptions'
+        );
+
+        self::assertSelectorTextContains(
+            'body',
+            'Médicament fictif'
+        );
     }
 }
