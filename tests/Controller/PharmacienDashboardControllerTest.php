@@ -100,4 +100,29 @@ final class PharmacienDashboardControllerTest extends WebTestCase
                 ->getUserIdentifier()
         );
     }
+    public function testPharmacienNePeutPasEncoreConsulterUneOrdonnance(): void
+    {
+        $donnees = $this->dataFactory->creer();
+
+        $utilisateurPharmacien =
+            $donnees['utilisateurPharmacien'];
+
+        $ordonnance =
+            $donnees['ordonnance'];
+
+        $this->client->loginUser(
+            $utilisateurPharmacien,
+            'main'
+        );
+
+        $this->client->request(
+            'GET',
+            sprintf(
+                '/ordonnances/%d',
+                $ordonnance->getIdOrdonnance()
+            )
+        );
+
+        self::assertResponseStatusCodeSame(403);
+    }
 }
