@@ -2,13 +2,9 @@
 
 namespace App\Tests\Security\Voter;
 
-use App\Entity\Medecin;
-use App\Entity\Ordonnance;
-use App\Entity\Patient;
-use App\Entity\Prescription;
-use App\Entity\PriseEnChargePatient;
 use App\Entity\Utilisateur;
 use App\Security\Voter\OrdonnanceVoter;
+use App\Tests\Factory\OrdonnanceTestDataFactory;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\SchemaTool;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -23,6 +19,8 @@ final class OrdonnanceVoterTest extends KernelTestCase
     private AuthorizationCheckerInterface $authorizationChecker;
 
     private TokenStorageInterface $tokenStorage;
+
+    private OrdonnanceTestDataFactory $dataFactory;
 
     protected function setUp(): void
     {
@@ -121,12 +119,22 @@ final class OrdonnanceVoterTest extends KernelTestCase
         $schemaTool->createSchema(
             $metadata
         );
+
+        /*
+         * La factory est initialisée après la reconstruction
+         * du schéma afin de créer les données propres
+         * à chaque scénario de test.
+         */
+        $this->dataFactory = new OrdonnanceTestDataFactory(
+            $this->entityManager
+        );
     }
 
     protected function tearDown(): void
     {
         $this->tokenStorage->setToken(null);
 
+        $this->entityManager->clear();
         $this->entityManager->close();
 
         parent::tearDown();
@@ -134,7 +142,7 @@ final class OrdonnanceVoterTest extends KernelTestCase
 
     public function testDroitsDuMedecinPrescripteur(): void
     {
-        $donnees = $this->creerDonneesDeTest();
+        $donnees = $this->dataFactory->creer();
 
         $this->connecterUtilisateur(
             $donnees['utilisateurPrescripteur']
@@ -164,7 +172,7 @@ final class OrdonnanceVoterTest extends KernelTestCase
 
     public function testSecondMedecinSansAutorisationEstRefuse(): void
     {
-        $donnees = $this->creerDonneesDeTest();
+        $donnees = $this->dataFactory->creer();
 
         $this->connecterUtilisateur(
             $donnees['utilisateurSecondMedecin']
@@ -194,7 +202,7 @@ final class OrdonnanceVoterTest extends KernelTestCase
 
     public function testSecondMedecinAutoriseConsulteSansModifier(): void
     {
-        $donnees = $this->creerDonneesDeTest(
+        $donnees = $this->dataFactory->creer(
             autoriserSecondMedecin: true
         );
 
@@ -226,7 +234,7 @@ final class OrdonnanceVoterTest extends KernelTestCase
 
     public function testPatientProprietaireConsulteSansModifier(): void
     {
-        $donnees = $this->creerDonneesDeTest();
+        $donnees = $this->dataFactory->creer();
 
         $this->connecterUtilisateur(
             $donnees['utilisateurPatient']
@@ -256,13 +264,9 @@ final class OrdonnanceVoterTest extends KernelTestCase
 
     public function testPrescripteurNeModifiePasOrdonnanceArchivee(): void
     {
-        $donnees = $this->creerDonneesDeTest();
-
-        $donnees['ordonnance']->setStatut(
-            'ARCHIVEE'
+        $donnees = $this->dataFactory->creer(
+            statutOrdonnance: 'ARCHIVEE'
         );
-
-        $this->entityManager->flush();
 
         $this->connecterUtilisateur(
             $donnees['utilisateurPrescripteur']
@@ -288,202 +292,6 @@ final class OrdonnanceVoterTest extends KernelTestCase
                 $donnees['ordonnance']
             )
         );
-    }
-
-    /**
-     * @return array{
-     *     utilisateurPrescripteur: Utilisateur,
-     *     utilisateurSecondMedecin: Utilisateur,
-     *     utilisateurPatient: Utilisateur,
-     *     ordonnance: Ordonnance
-     * }
-     */
-    private function creerDonneesDeTest(
-        bool $autoriserSecondMedecin = false
-    ): array {
-        $utilisateurPrescripteur = (new Utilisateur())
-            ->setEmail(
-                'prescripteur.test@ordonnlink.test'
-            )
-            ->setRoles([
-                'ROLE_MEDECIN',
-            ])
-            ->setPassword(
-                'hash-test-prescripteur'
-            )
-            ->setActif(true);
-
-        $utilisateurSecondMedecin = (new Utilisateur())
-            ->setEmail(
-                'second.medecin.test@ordonnlink.test'
-            )
-            ->setRoles([
-                'ROLE_MEDECIN',
-            ])
-            ->setPassword(
-                'hash-test-second-medecin'
-            )
-            ->setActif(true);
-
-        $utilisateurPatient = (new Utilisateur())
-            ->setEmail(
-                'patient.voter.test@ordonnlink.test'
-            )
-            ->setRoles([
-                'ROLE_PATIENT',
-            ])
-            ->setPassword(
-                'hash-test-patient'
-            )
-            ->setActif(true);
-
-        $medecinPrescripteur = (new Medecin())
-            ->setNom('Prescripteur')
-            ->setPrenom('Test')
-            ->setSpecialite(
-                'Médecine générale'
-            )
-            ->setNumeroOrdre(
-                'TEST-VOTER-0001'
-            )
-            ->setTelephone(
-                '0600000001'
-            )
-            ->setUtilisateur(
-                $utilisateurPrescripteur
-            );
-
-        $secondMedecin = (new Medecin())
-            ->setNom('Second')
-            ->setPrenom('Test')
-            ->setSpecialite(
-                'Médecine générale'
-            )
-            ->setNumeroOrdre(
-                'TEST-VOTER-0002'
-            )
-            ->setTelephone(
-                '0600000002'
-            )
-            ->setUtilisateur(
-                $utilisateurSecondMedecin
-            );
-
-        $patient = (new Patient())
-            ->setNom('Patient')
-            ->setPrenom('Test')
-            ->setNumeroSecuriteSociale(
-                'TEST-VOTER-0000001'
-            )
-            ->setDateNaissance(
-                new \DateTimeImmutable(
-                    '1990-01-01'
-                )
-            )
-            ->setAdresse(
-                'Adresse fictive'
-            )
-            ->setTelephone(
-                '0600000003'
-            )
-            ->setUtilisateur(
-                $utilisateurPatient
-            );
-
-        $ordonnance = (new Ordonnance())
-            ->setPatient($patient)
-            ->setMedecin(
-                $medecinPrescripteur
-            )
-            ->setStatut('ACTIVE')
-            ->setQrCode(
-                'qr-test-voter-0001'
-            )
-            ->setDateExpiration(
-                new \DateTimeImmutable(
-                    '+30 days'
-                )
-            )
-            ->setFichierPDF(
-                'ordonnance-test-voter.pdf'
-            )
-            ->setDiagnostic(
-                'Diagnostic fictif de test'
-            );
-
-        $prescription = (new Prescription())
-            ->setOrdonnance($ordonnance)
-            ->setNomMedicament(
-                'Médicament fictif'
-            )
-            ->setDosage('500 mg')
-            ->setPosologie(
-                'Une prise matin et soir'
-            )
-            ->setDureeTraitement(
-                '5 jours'
-            )
-            ->setQuantite(10)
-            ->setInstruction(
-                'Instruction fictive'
-            );
-
-        $priseEnCharge = (new PriseEnChargePatient())
-            ->setMedecin($secondMedecin)
-            ->setPatient($patient)
-            ->setActif(true)
-            ->setAutorisationConfirmee(
-                $autoriserSecondMedecin
-            );
-
-        $this->entityManager->persist(
-            $utilisateurPrescripteur
-        );
-
-        $this->entityManager->persist(
-            $utilisateurSecondMedecin
-        );
-
-        $this->entityManager->persist(
-            $utilisateurPatient
-        );
-
-        $this->entityManager->persist(
-            $medecinPrescripteur
-        );
-
-        $this->entityManager->persist(
-            $secondMedecin
-        );
-
-        $this->entityManager->persist(
-            $patient
-        );
-
-        $this->entityManager->persist(
-            $ordonnance
-        );
-
-        $this->entityManager->persist(
-            $prescription
-        );
-
-        $this->entityManager->persist(
-            $priseEnCharge
-        );
-
-        $this->entityManager->flush();
-
-        return [
-            'utilisateurPrescripteur' =>
-                $utilisateurPrescripteur,
-            'utilisateurSecondMedecin' =>
-                $utilisateurSecondMedecin,
-            'utilisateurPatient' =>
-                $utilisateurPatient,
-            'ordonnance' =>
-                $ordonnance,
-        ];
     }
 
     private function connecterUtilisateur(
