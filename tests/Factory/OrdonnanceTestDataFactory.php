@@ -15,8 +15,7 @@ final class OrdonnanceTestDataFactory
 {
     public function __construct(
         private readonly EntityManagerInterface $entityManager
-    ) {
-    }
+    ) {}
 
     /**
      * @return array{
@@ -194,11 +193,10 @@ final class OrdonnanceTestDataFactory
                 $statutOrdonnance
             )
             ->setQrCode(
-                sprintf(
-                    'qr-test-%s',
-                    $suffixe
-                )
-            )
+    bin2hex(
+        random_bytes(16)
+    )
+)
             ->setDateExpiration(
                 new \DateTimeImmutable(
                     '+30 days'
@@ -287,37 +285,37 @@ final class OrdonnanceTestDataFactory
 
         return [
             'utilisateurPrescripteur' =>
-                $utilisateurPrescripteur,
+            $utilisateurPrescripteur,
 
             'utilisateurSecondMedecin' =>
-                $utilisateurSecondMedecin,
+            $utilisateurSecondMedecin,
 
             'utilisateurPatient' =>
-                $utilisateurPatient,
+            $utilisateurPatient,
 
             'utilisateurPharmacien' =>
-                $utilisateurPharmacien,
+            $utilisateurPharmacien,
 
             'medecinPrescripteur' =>
-                $medecinPrescripteur,
+            $medecinPrescripteur,
 
             'secondMedecin' =>
-                $secondMedecin,
+            $secondMedecin,
 
             'patient' =>
-                $patient,
+            $patient,
 
             'pharmacien' =>
-                $pharmacien,
+            $pharmacien,
 
             'ordonnance' =>
-                $ordonnance,
+            $ordonnance,
 
             'prescription' =>
-                $prescription,
+            $prescription,
 
             'priseEnCharge' =>
-                $priseEnCharge,
+            $priseEnCharge,
         ];
     }
 }
