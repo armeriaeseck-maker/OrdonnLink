@@ -1,249 +1,282 @@
 {% extends 'base.html.twig' %}
 
 {% block title %}
-  Ordonnance n° {{ ordonnance.idOrdonnance }} | OrdonnLink
+    Ordonnance n° {{ ordonnance.idOrdonnance }} | OrdonnLink
 {% endblock %}
 
 {% block body %}
-  <main>
-    <h1>
-      Ordonnance n° {{ ordonnance.idOrdonnance }}
-    </h1>
-
-    <p>
-      Cette ordonnance est affichée en lecture seule.
-    </p>
-
-    <section>
-      <h2>Patient</h2>
-
-      {% if ordonnance.patient %}
-        <p>
-          <strong>Nom :</strong>
-          {{ ordonnance.patient.nom }}
-        </p>
+    <main>
+        <h1>
+            Ordonnance n° {{ ordonnance.idOrdonnance }}
+        </h1>
 
         <p>
-          <strong>Prénom :</strong>
-          {{ ordonnance.patient.prenom }}
+            Cette ordonnance est affichée en lecture seule.
         </p>
 
-        <p>
-          <strong>Date de naissance :</strong>
+        <section>
+            <h2>Patient</h2>
 
-          {% if ordonnance.patient.dateNaissance %}
-            {{ ordonnance.patient.dateNaissance|date('d/m/Y') }}
-          {% else %}
-            Non renseignée
-          {% endif %}
-        </p>
-      {% else %}
-        <p>
-          Patient non renseigné.
-        </p>
-      {% endif %}
-    </section>
+            {% if ordonnance.patient %}
+                <p>
+                    <strong>Nom :</strong>
+                    {{ ordonnance.patient.nom }}
+                </p>
 
-    <section>
-      <h2>Médecin prescripteur</h2>
+                <p>
+                    <strong>Prénom :</strong>
+                    {{ ordonnance.patient.prenom }}
+                </p>
 
-      {% if ordonnance.medecin %}
-        <p>
-          {{ ordonnance.medecin.prenom }}
-          {{ ordonnance.medecin.nom }}
-        </p>
+                <p>
+                    <strong>Date de naissance :</strong>
 
-        <p>
-          <strong>Spécialité :</strong>
-          {{ ordonnance.medecin.specialite }}
-        </p>
-      {% else %}
-        <p>
-          Médecin non renseigné.
-        </p>
-      {% endif %}
-    </section>
-
-    <section>
-      <h2>Informations de l’ordonnance</h2>
-
-      <dl>
-        <dt>
-          <strong>Date de création</strong>
-        </dt>
-
-        <dd>
-          {{ ordonnance.dateCreation|date('d/m/Y H:i') }}
-        </dd>
-
-        <dt>
-          <strong>Date d’expiration</strong>
-        </dt>
-
-        <dd>
-          {% if ordonnance.dateExpiration %}
-            {{ ordonnance.dateExpiration|date('d/m/Y') }}
-          {% else %}
-            Non renseignée
-          {% endif %}
-        </dd>
-
-        <dt>
-          <strong>Statut</strong>
-        </dt>
-
-        <dd>
-          {{ ordonnance.statut }}
-        </dd>
-
-        <dt>
-          <strong>Diagnostic</strong>
-        </dt>
-
-        <dd>
-          {{ ordonnance.diagnostic }}
-        </dd>
-      </dl>
-    </section>
-
-    <section>
-      <h2>Prescriptions</h2>
-
-      {% if prescriptions is empty %}
-        <p>
-          Aucune prescription n’est associée
-          à cette ordonnance.
-        </p>
-      {% else %}
-        <table border="1" cellpadding="8">
-          <thead>
-            <tr>
-              <th>Médicament</th>
-              <th>Dosage</th>
-              <th>Posologie</th>
-              <th>Durée</th>
-              <th>Quantité</th>
-              <th>Instructions</th>
-            </tr>
-          </thead>
-
-          <tbody>
-            {% for prescription in prescriptions %}
-              <tr>
-                <td>
-                  {{ prescription.nomMedicament }}
-                </td>
-
-                <td>
-                  {{ prescription.dosage }}
-                </td>
-
-                <td>
-                  {{ prescription.posologie }}
-                </td>
-
-                <td>
-                  {{ prescription.dureeTraitement }}
-                </td>
-
-                <td>
-                  {{ prescription.quantite }}
-                </td>
-
-                <td>
-                  {{ prescription.instruction }}
-                </td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      {% endif %}
-    </section>
-
-    <section>
-      <h2>Délivrance</h2>
-
-      {% if delivrance is null %}
-        <p>
-          Cette ordonnance n’a pas encore
-          de délivrance enregistrée.
-        </p>
-      {% else %}
-        <dl>
-          <dt>
-            <strong>Date de délivrance</strong>
-          </dt>
-
-          <dd>
-            {{ delivrance.dateDelivrance|date('d/m/Y H:i') }}
-          </dd>
-
-          <dt>
-            <strong>Statut</strong>
-          </dt>
-
-          <dd>
-            {{ delivrance.statut }}
-          </dd>
-
-          <dt>
-            <strong>Commentaire</strong>
-          </dt>
-
-          <dd>
-            {% if delivrance.commentaire %}
-              {{ delivrance.commentaire }}
+                    {% if ordonnance.patient.dateNaissance %}
+                        {{ ordonnance.patient.dateNaissance|date('d/m/Y') }}
+                    {% else %}
+                        Non renseignée
+                    {% endif %}
+                </p>
             {% else %}
-              Aucun commentaire
+                <p>
+                    Patient non renseigné.
+                </p>
             {% endif %}
-          </dd>
-        </dl>
-      {% endif %}
-    </section>
+        </section>
 
-    <section>
-      <h2>Actions autorisées</h2>
+        <section>
+            <h2>Médecin prescripteur</h2>
 
-      {% if is_granted(
-        'ORDONNANCE_DOWNLOAD',
-        ordonnance
-      ) %}
+            {% if ordonnance.medecin %}
+                <p>
+                    {{ ordonnance.medecin.prenom }}
+                    {{ ordonnance.medecin.nom }}
+                </p>
+
+                <p>
+                    <strong>Spécialité :</strong>
+                    {{ ordonnance.medecin.specialite }}
+                </p>
+            {% else %}
+                <p>
+                    Médecin non renseigné.
+                </p>
+            {% endif %}
+        </section>
+
+        <section>
+            <h2>Informations de l’ordonnance</h2>
+
+            <dl>
+                <dt>
+                    <strong>Date de création</strong>
+                </dt>
+
+                <dd>
+                    {{ ordonnance.dateCreation|date('d/m/Y H:i') }}
+                </dd>
+
+                <dt>
+                    <strong>Date d’expiration</strong>
+                </dt>
+
+                <dd>
+                    {% if ordonnance.dateExpiration %}
+                        {{ ordonnance.dateExpiration|date('d/m/Y') }}
+                    {% else %}
+                        Non renseignée
+                    {% endif %}
+                </dd>
+
+                <dt>
+                    <strong>Statut</strong>
+                </dt>
+
+                <dd>
+                    {{ ordonnance.statut }}
+                </dd>
+
+                <dt>
+                    <strong>Diagnostic</strong>
+                </dt>
+
+                <dd>
+                    {{ ordonnance.diagnostic }}
+                </dd>
+            </dl>
+        </section>
+
+        <section>
+            <h2>Prescriptions</h2>
+
+            {% if prescriptions is empty %}
+                <p>
+                    Aucune prescription n’est associée
+                    à cette ordonnance.
+                </p>
+            {% else %}
+                <table border="1" cellpadding="8">
+                    <thead>
+                        <tr>
+                            <th>Médicament</th>
+                            <th>Dosage</th>
+                            <th>Posologie</th>
+                            <th>Durée</th>
+                            <th>Quantité</th>
+                            <th>Instructions</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        {% for prescription in prescriptions %}
+                            <tr>
+                                <td>
+                                    {{ prescription.nomMedicament }}
+                                </td>
+
+                                <td>
+                                    {{ prescription.dosage }}
+                                </td>
+
+                                <td>
+                                    {{ prescription.posologie }}
+                                </td>
+
+                                <td>
+                                    {{ prescription.dureeTraitement }}
+                                </td>
+
+                                <td>
+                                    {{ prescription.quantite }}
+                                </td>
+
+                                <td>
+                                    {{ prescription.instruction }}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            {% endif %}
+        </section>
+
+        <section>
+            <h2>Délivrance</h2>
+
+            {% if delivrance is null %}
+                <p>
+                    Cette ordonnance n’a pas encore
+                    de délivrance enregistrée.
+                </p>
+            {% else %}
+                <dl>
+                    <dt>
+                        <strong>Date de délivrance</strong>
+                    </dt>
+
+                    <dd>
+                        {{ delivrance.dateDelivrance|date('d/m/Y H:i') }}
+                    </dd>
+
+                    <dt>
+                        <strong>Statut</strong>
+                    </dt>
+
+                    <dd>
+                        {{ delivrance.statut }}
+                    </dd>
+
+                    <dt>
+                        <strong>Commentaire</strong>
+                    </dt>
+
+                    <dd>
+                        {% if delivrance.commentaire %}
+                            {{ delivrance.commentaire }}
+                        {% else %}
+                            Aucun commentaire
+                        {% endif %}
+                    </dd>
+                </dl>
+            {% endif %}
+        </section>
+
+        <section>
+            <h2>Actions autorisées</h2>
+
+            {% if
+                is_granted('ROLE_PHARMACIEN')
+                and delivrance is null
+                and ordonnance.statut|upper == 'ACTIVE'
+                and not ordonnance.estExpiree
+            %}
+                <form
+                    method="post"
+                    action="{{ path(
+                        'app_pharmacien_ordonnance_delivrer',
+                        {
+                            idOrdonnance: ordonnance.idOrdonnance
+                        }
+                    ) }}"
+                >
+                    <input
+                        type="hidden"
+                        name="_token"
+                        value="{{ csrf_token(
+                            'delivrance_ordonnance_'
+                            ~ ordonnance.idOrdonnance
+                        ) }}"
+                    >
+
+                    <button
+                        type="submit"
+                        class="button button--primary"
+                    >
+                        Enregistrer la délivrance
+                    </button>
+                </form>
+            {% endif %}
+
+            {% if is_granted(
+                'ORDONNANCE_DOWNLOAD',
+                ordonnance
+            ) %}
+                <p>
+                    <a href="{{ path(
+                        'app_ordonnance_pdf_telecharger',
+                        {
+                            idOrdonnance: ordonnance.idOrdonnance
+                        }
+                    ) }}">
+                        Télécharger le PDF
+                    </a>
+                </p>
+            {% endif %}
+
+            {% if is_granted(
+                'ORDONNANCE_EDIT',
+                ordonnance
+            ) %}
+                <p>
+                    Modification autorisée pour le médecin prescripteur.
+                </p>
+            {% else %}
+                <p>
+                    Aucune modification n’est autorisée.
+                </p>
+            {% endif %}
+        </section>
+
         <p>
-          <a href="{{ path(
-            'app_ordonnance_pdf_telecharger',
-            {
-              idOrdonnance: ordonnance.idOrdonnance
-            }
-          ) }}">
-            Télécharger le PDF
-          </a>
+            <a href="javascript:history.back()">
+                Retour
+            </a>
         </p>
-      {% endif %}
 
-      {% if is_granted(
-        'ORDONNANCE_EDIT',
-        ordonnance
-      ) %}
         <p>
-          Modification autorisée pour le médecin prescripteur.
+            <a href="{{ path('app_logout') }}">
+                Se déconnecter
+            </a>
         </p>
-      {% else %}
-        <p>
-          Aucune modification n’est autorisée.
-        </p>
-      {% endif %}
-    </section>
-
-    <p>
-      <a href="javascript:history.back()">
-        Retour
-      </a>
-    </p>
-
-    <p>
-      <a href="{{ path('app_logout') }}">
-        Se déconnecter
-      </a>
-    </p>
-  </main>
+    </main>
 {% endblock %}
