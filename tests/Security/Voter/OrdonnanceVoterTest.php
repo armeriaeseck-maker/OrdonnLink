@@ -215,6 +215,36 @@ final class OrdonnanceVoterTest extends KernelTestCase
         );
     }
 
+    public function testPharmacienNePeutPasConsulterOrdonnance(): void
+    {
+        $donnees = $this->dataFactory->creer();
+
+        $this->connecterUtilisateur(
+            $donnees['utilisateurPharmacien']
+        );
+
+        self::assertFalse(
+            $this->authorizationChecker->isGranted(
+                OrdonnanceVoter::VIEW,
+                $donnees['ordonnance']
+            )
+        );
+
+        self::assertFalse(
+            $this->authorizationChecker->isGranted(
+                OrdonnanceVoter::DOWNLOAD,
+                $donnees['ordonnance']
+            )
+        );
+
+        self::assertFalse(
+            $this->authorizationChecker->isGranted(
+                OrdonnanceVoter::EDIT,
+                $donnees['ordonnance']
+            )
+        );
+    }
+
     private function connecterUtilisateur(
         Utilisateur $utilisateur
     ): void {
