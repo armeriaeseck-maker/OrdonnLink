@@ -6,213 +6,302 @@
 
 {% block body %}
   <main>
-    <h1>Espace patient</h1>
+    <header class="page-header">
+      <div>
+        <p class="page-eyebrow">
+          Espace personnel
+        </p>
 
-    {% for message in app.flashes('success') %}
-      <div style="
-        padding: 10px;
-        margin-bottom: 15px;
-        background-color: #d1e7dd;
-        color: #0f5132;
-      ">
-        {{ message }}
+        <h1>Espace patient</h1>
+
+        <p class="page-introduction">
+          Bienvenue
+          <strong>
+            {{ patient.prenom }} {{ patient.nom }}
+          </strong>.
+        </p>
+
+        <p class="page-meta">
+          Compte : {{ app.user.userIdentifier }}
+        </p>
       </div>
-    {% endfor %}
 
-    {% for message in app.flashes('warning') %}
-      <div style="
-        padding: 10px;
-        margin-bottom: 15px;
-        background-color: #fff3cd;
-        color: #664d03;
-      ">
-        {{ message }}
-      </div>
-    {% endfor %}
-
-    <p>
-      Bienvenue {{ patient.prenom }} {{ patient.nom }}.
-    </p>
-
-    <p>
-      Compte : {{ app.user.userIdentifier }}
-    </p>
-
-    <section>
-      <h2>Demandes de prise en charge</h2>
-
-      {% if demandesEnAttente is empty %}
-        <p>
-          Aucune demande de prise en charge n’est en attente.
-        </p>
-      {% else %}
-        <p>
-          Autorisez uniquement les médecins qui assurent
-          réellement votre prise en charge.
-        </p>
-
-        <table border="1" cellpadding="8">
-          <thead>
-            <tr>
-              <th>Médecin</th>
-              <th>Spécialité</th>
-              <th>Date de la demande</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-
-          <tbody>
-            {% for demande in demandesEnAttente %}
-              <tr>
-                <td>
-                  {{ demande.medecin.prenom }}
-                  {{ demande.medecin.nom }}
-                </td>
-
-                <td>
-                  {{ demande.medecin.specialite }}
-                </td>
-
-                <td>
-                  {{ demande.dateDebut|date('d/m/Y H:i') }}
-                </td>
-
-                <td>
-                  <form
-                    method="post"
-                    action="{{ path('app_patient_prise_en_charge_confirmer', {
-                      idPriseEnChargePatient:
-                        demande.idPriseEnChargePatient
-                    }) }}"
-                    style="display: inline-block;"
-                  >
-                    <input
-                      type="hidden"
-                      name="_token"
-                      value="{{ csrf_token(
-                        'confirmer-prise-en-charge-'
-                        ~ demande.idPriseEnChargePatient
-                      ) }}"
-                    >
-
-                    <button type="submit">
-                      Autoriser
-                    </button>
-                  </form>
-
-                  <form
-                    method="post"
-                    action="{{ path('app_patient_prise_en_charge_refuser', {
-                      idPriseEnChargePatient:
-                        demande.idPriseEnChargePatient
-                    }) }}"
-                    style="display: inline-block;"
-                  >
-                    <input
-                      type="hidden"
-                      name="_token"
-                      value="{{ csrf_token(
-                        'refuser-prise-en-charge-'
-                        ~ demande.idPriseEnChargePatient
-                      ) }}"
-                    >
-
-                    <button type="submit">
-                      Refuser
-                    </button>
-                  </form>
-                </td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      {% endif %}
-    </section>
-
-    <section>
-      <h2>Mes ordonnances</h2>
-
-      {% if ordonnances is empty %}
-        <p>
-          Aucune ordonnance n’est disponible pour le moment.
-        </p>
-      {% else %}
-        <table border="1" cellpadding="8">
-          <thead>
-            <tr>
-              <th>Identifiant</th>
-              <th>Date de création</th>
-              <th>Médecin prescripteur</th>
-              <th>Diagnostic</th>
-              <th>Statut</th>
-              <th>Date d’expiration</th>
-              <th>PDF</th>
-            </tr>
-          </thead>
-
-          <tbody>
-            {% for ordonnance in ordonnances %}
-              <tr>
-                <td>
-                  {{ ordonnance.idOrdonnance }}
-                </td>
-
-                <td>
-                  {{ ordonnance.dateCreation|date('d/m/Y H:i') }}
-                </td>
-
-                <td>
-                  {% if ordonnance.medecin %}
-                    {{ ordonnance.medecin.prenom }}
-                    {{ ordonnance.medecin.nom }}
-                  {% else %}
-                    Non renseigné
-                  {% endif %}
-                </td>
-
-                <td>
-                  {{ ordonnance.diagnostic }}
-                </td>
-
-                <td>
-                  {{ ordonnance.statut }}
-                </td>
-
-                <td>
-                  {% if ordonnance.dateExpiration %}
-                    {{ ordonnance.dateExpiration|date('d/m/Y') }}
-                  {% else %}
-                    Non renseignée
-                  {% endif %}
-                </td>
-
-                <td>
-                  {% if is_granted(
-                    'ORDONNANCE_DOWNLOAD',
-                    ordonnance
-                  ) %}
-                    <a href="{{ path('app_ordonnance_pdf_telecharger', {
-                      idOrdonnance: ordonnance.idOrdonnance
-                    }) }}">
-                      Télécharger le PDF
-                    </a>
-                  {% else %}
-                    <span>
-                      Indisponible
-                    </span>
-                  {% endif %}
-                </td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      {% endif %}
-    </section>
-
-    <p>
-      <a href="{{ path('app_logout') }}">
+      <a
+        class="button button--secondary"
+        href="{{ path('app_logout') }}"
+      >
         Se déconnecter
       </a>
-    </p>
+    </header>
+
+    <section>
+      <div class="section-header">
+        <div>
+          <p class="section-eyebrow">
+            Autorisations
+          </p>
+
+          <h2>Demandes de prise en charge</h2>
+
+          <p class="text-muted">
+            Autorisez uniquement les médecins qui assurent
+            réellement votre prise en charge.
+          </p>
+        </div>
+
+        {% if demandesEnAttente is not empty %}
+          <span class="badge badge--warning">
+            {{ demandesEnAttente|length }}
+            demande{% if demandesEnAttente|length > 1 %}s{% endif %}
+            en attente
+          </span>
+        {% endif %}
+      </div>
+
+      {% if demandesEnAttente is empty %}
+        <div
+          class="empty-state"
+          role="status"
+        >
+          <h3>Aucune demande en attente</h3>
+
+          <p class="text-muted">
+            Aucune demande de prise en charge n’est en attente.
+          </p>
+        </div>
+      {% else %}
+        <div
+          class="table-wrapper"
+          tabindex="0"
+          aria-label="Demandes de prise en charge en attente"
+        >
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Médecin</th>
+                <th scope="col">Spécialité</th>
+                <th scope="col">Date de la demande</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {% for demande in demandesEnAttente %}
+                <tr>
+                  <td data-label="Médecin">
+                    <strong>
+                      {{ demande.medecin.prenom }}
+                      {{ demande.medecin.nom }}
+                    </strong>
+                  </td>
+
+                  <td data-label="Spécialité">
+                    {{ demande.medecin.specialite }}
+                  </td>
+
+                  <td data-label="Date de la demande">
+                    {{ demande.dateDebut|date('d/m/Y H:i') }}
+                  </td>
+
+                  <td data-label="Actions">
+                    <div class="table-actions">
+                      <form
+                        method="post"
+                        action="{{ path(
+                          'app_patient_prise_en_charge_confirmer',
+                          {
+                            idPriseEnChargePatient:
+                              demande.idPriseEnChargePatient
+                          }
+                        ) }}"
+                      >
+                        <input
+                          type="hidden"
+                          name="_token"
+                          value="{{ csrf_token(
+                            'confirmer-prise-en-charge-'
+                            ~ demande.idPriseEnChargePatient
+                          ) }}"
+                        >
+
+                        <button
+                          class="button button--success"
+                          type="submit"
+                        >
+                          Autoriser
+                        </button>
+                      </form>
+
+                      <form
+                        method="post"
+                        action="{{ path(
+                          'app_patient_prise_en_charge_refuser',
+                          {
+                            idPriseEnChargePatient:
+                              demande.idPriseEnChargePatient
+                          }
+                        ) }}"
+                      >
+                        <input
+                          type="hidden"
+                          name="_token"
+                          value="{{ csrf_token(
+                            'refuser-prise-en-charge-'
+                            ~ demande.idPriseEnChargePatient
+                          ) }}"
+                        >
+
+                        <button
+                          class="button button--danger"
+                          type="submit"
+                        >
+                          Refuser
+                        </button>
+                      </form>
+                    </div>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% endif %}
+    </section>
+
+    <section>
+      <div class="section-header">
+        <div>
+          <p class="section-eyebrow">
+            Documents
+          </p>
+
+          <h2>Mes ordonnances</h2>
+
+          <p class="text-muted">
+            Consultez vos ordonnances et téléchargez les
+            documents PDF disponibles.
+          </p>
+        </div>
+
+        {% if ordonnances is not empty %}
+          <span class="badge badge--neutral">
+            {{ ordonnances|length }}
+            ordonnance{% if ordonnances|length > 1 %}s{% endif %}
+          </span>
+        {% endif %}
+      </div>
+
+      {% if ordonnances is empty %}
+        <div
+          class="empty-state"
+          role="status"
+        >
+          <h3>Aucune ordonnance disponible</h3>
+
+          <p class="text-muted">
+            Aucune ordonnance n’est disponible pour le moment.
+          </p>
+        </div>
+      {% else %}
+        <div
+          class="table-wrapper"
+          tabindex="0"
+          aria-label="Liste de mes ordonnances"
+        >
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Identifiant</th>
+                <th scope="col">Date de création</th>
+                <th scope="col">Médecin prescripteur</th>
+                <th scope="col">Diagnostic</th>
+                <th scope="col">Statut</th>
+                <th scope="col">Date d’expiration</th>
+                <th scope="col">PDF</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {% for ordonnance in ordonnances %}
+                <tr>
+                  <td data-label="Identifiant">
+                    <strong>
+                      {{ ordonnance.idOrdonnance }}
+                    </strong>
+                  </td>
+
+                  <td data-label="Date de création">
+                    {{ ordonnance.dateCreation
+                      |date('d/m/Y H:i') }}
+                  </td>
+
+                  <td data-label="Médecin prescripteur">
+                    {% if ordonnance.medecin %}
+                      {{ ordonnance.medecin.prenom }}
+                      {{ ordonnance.medecin.nom }}
+                    {% else %}
+                      Non renseigné
+                    {% endif %}
+                  </td>
+
+                  <td data-label="Diagnostic">
+                    {{ ordonnance.diagnostic }}
+                  </td>
+
+                  <td data-label="Statut">
+                    {% if ordonnance.statut == 'ACTIVE' %}
+                      <span class="badge badge--success">
+                        ACTIVE
+                      </span>
+                    {% elseif ordonnance.statut == 'ARCHIVEE' %}
+                      <span class="badge badge--muted">
+                        ARCHIVÉE
+                      </span>
+                    {% else %}
+                      <span class="badge badge--neutral">
+                        {{ ordonnance.statut }}
+                      </span>
+                    {% endif %}
+                  </td>
+
+                  <td data-label="Date d’expiration">
+                    {% if ordonnance.dateExpiration %}
+                      {{ ordonnance.dateExpiration
+                        |date('d/m/Y') }}
+                    {% else %}
+                      Non renseignée
+                    {% endif %}
+                  </td>
+
+                  <td data-label="PDF">
+                    {% if is_granted(
+                      'ORDONNANCE_DOWNLOAD',
+                      ordonnance
+                    ) %}
+                      <a
+                        class="button button--secondary"
+                        href="{{ path(
+                          'app_ordonnance_pdf_telecharger',
+                          {
+                            idOrdonnance:
+                              ordonnance.idOrdonnance
+                          }
+                        ) }}"
+                      >
+                        Télécharger le PDF
+                      </a>
+                    {% else %}
+                      <span class="badge badge--muted">
+                        Indisponible
+                      </span>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% endif %}
+    </section>
   </main>
 {% endblock %}
