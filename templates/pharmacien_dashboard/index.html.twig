@@ -1,0 +1,69 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}
+    Espace pharmacien | OrdonnLink
+{% endblock %}
+
+{% block body %}
+    <main>
+        <header class="page-header">
+            <div>
+                <p class="page-eyebrow">
+                    Pharmacien
+                </p>
+
+                <h1>
+                    Tableau de bord pharmacien
+                </h1>
+
+                <p class="page-introduction">
+                    Bienvenue
+                    <strong>
+                        {{ app.user.userIdentifier }}
+                    </strong>
+                </p>
+
+                <p class="page-meta">
+                    Vérification des ordonnances
+                    et gestion des délivrances.
+                </p>
+            </div>
+
+            <a
+                class="button button--secondary"
+                href="{{ path('app_logout') }}"
+            >
+                Se déconnecter
+            </a>
+        </header>
+
+        <section>
+            <div class="section-header">
+                <div>
+                    <p class="section-eyebrow">
+                        Parcours pharmacien
+                    </p>
+
+                    <h2>
+                        Fonctionnalités prévues
+                    </h2>
+                </div>
+            </div>
+
+            <div class="empty-state">
+                <h3>
+                    Module en préparation
+                </h3>
+
+                <p class="text-muted">
+                    Les fonctions de vérification
+                    d’ordonnance, de consultation
+                    des prescriptions et
+                    d’enregistrement des délivrances
+                    seront intégrées dans les
+                    prochaines étapes.
+                </p>
+            </div>
+        </section>
+    </main>
+{% endblock %}

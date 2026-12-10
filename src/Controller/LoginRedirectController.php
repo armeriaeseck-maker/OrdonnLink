@@ -34,8 +34,8 @@ final class LoginRedirectController extends AbstractController
         }
 
         if ($this->isGranted('ROLE_PHARMACIEN')) {
-            return new Response(
-                'Espace pharmacien en cours de construction.'
+            return $this->redirectToRoute(
+                'app_pharmacien_dashboard'
             );
         }
 
@@ -44,6 +44,8 @@ final class LoginRedirectController extends AbstractController
             'Aucun profil métier valide n’est associé à ce compte.'
         );
 
-        return $this->redirectToRoute('app_logout');
+        return $this->redirectToRoute(
+            'app_logout'
+        );
     }
 }

@@ -5,6 +5,7 @@ namespace App\Tests\Factory;
 use App\Entity\Medecin;
 use App\Entity\Ordonnance;
 use App\Entity\Patient;
+use App\Entity\Pharmacien;
 use App\Entity\Prescription;
 use App\Entity\PriseEnChargePatient;
 use App\Entity\Utilisateur;
@@ -22,9 +23,11 @@ final class OrdonnanceTestDataFactory
      *     utilisateurPrescripteur: Utilisateur,
      *     utilisateurSecondMedecin: Utilisateur,
      *     utilisateurPatient: Utilisateur,
+     *     utilisateurPharmacien: Utilisateur,
      *     medecinPrescripteur: Medecin,
      *     secondMedecin: Medecin,
      *     patient: Patient,
+     *     pharmacien: Pharmacien,
      *     ordonnance: Ordonnance,
      *     prescription: Prescription,
      *     priseEnCharge: PriseEnChargePatient
@@ -80,6 +83,21 @@ final class OrdonnanceTestDataFactory
             ])
             ->setPassword(
                 'hash-test-patient'
+            )
+            ->setActif(true);
+
+        $utilisateurPharmacien = (new Utilisateur())
+            ->setEmail(
+                sprintf(
+                    'pharmacien.%s@ordonnlink.test',
+                    $suffixe
+                )
+            )
+            ->setRoles([
+                'ROLE_PHARMACIEN',
+            ])
+            ->setPassword(
+                'hash-test-pharmacien'
             )
             ->setActif(true);
 
@@ -143,6 +161,28 @@ final class OrdonnanceTestDataFactory
             )
             ->setUtilisateur(
                 $utilisateurPatient
+            );
+
+        $pharmacien = (new Pharmacien())
+            ->setNom('Pharmacien')
+            ->setPrenom('Test')
+            ->setNumeroOrdre(
+                sprintf(
+                    'TEST-PHARMA-%s',
+                    $suffixe
+                )
+            )
+            ->setNomPharmacie(
+                'Pharmacie de test'
+            )
+            ->setAdressePharmacie(
+                '1 rue de test'
+            )
+            ->setTelephone(
+                '0600000004'
+            )
+            ->setUtilisateur(
+                $utilisateurPharmacien
             );
 
         $ordonnance = (new Ordonnance())
@@ -212,6 +252,10 @@ final class OrdonnanceTestDataFactory
         );
 
         $this->entityManager->persist(
+            $utilisateurPharmacien
+        );
+
+        $this->entityManager->persist(
             $medecinPrescripteur
         );
 
@@ -221,6 +265,10 @@ final class OrdonnanceTestDataFactory
 
         $this->entityManager->persist(
             $patient
+        );
+
+        $this->entityManager->persist(
+            $pharmacien
         );
 
         $this->entityManager->persist(
@@ -240,20 +288,34 @@ final class OrdonnanceTestDataFactory
         return [
             'utilisateurPrescripteur' =>
                 $utilisateurPrescripteur,
+
             'utilisateurSecondMedecin' =>
                 $utilisateurSecondMedecin,
+
             'utilisateurPatient' =>
                 $utilisateurPatient,
+
+            'utilisateurPharmacien' =>
+                $utilisateurPharmacien,
+
             'medecinPrescripteur' =>
                 $medecinPrescripteur,
+
             'secondMedecin' =>
                 $secondMedecin,
+
             'patient' =>
                 $patient,
+
+            'pharmacien' =>
+                $pharmacien,
+
             'ordonnance' =>
                 $ordonnance,
+
             'prescription' =>
                 $prescription,
+
             'priseEnCharge' =>
                 $priseEnCharge,
         ];
