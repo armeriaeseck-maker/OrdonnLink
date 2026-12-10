@@ -258,4 +258,26 @@ final class OrdonnanceVoterTest extends KernelTestCase
             $token
         );
     }
+    public function testPharmacienPourraConsulterOrdonnanceActive(): void
+    {
+        $donnees = $this->dataFactory->creer();
+
+        $this->connecterUtilisateur(
+            $donnees['utilisateurPharmacien']
+        );
+
+        self::assertTrue(
+            $this->authorizationChecker->isGranted(
+                OrdonnanceVoter::VIEW,
+                $donnees['ordonnance']
+            )
+        );
+
+        self::assertFalse(
+            $this->authorizationChecker->isGranted(
+                OrdonnanceVoter::EDIT,
+                $donnees['ordonnance']
+            )
+        );
+    }
 }
