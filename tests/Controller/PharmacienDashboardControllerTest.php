@@ -10,63 +10,94 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 final class PharmacienDashboardControllerTest extends WebTestCase
 {
-       private KernelBrowser $client;
+    private KernelBrowser $client;
 
-       private EntityManagerInterface $entityManager;
+    private EntityManagerInterface $entityManager;
 
-       private OrdonnanceTestDataFactory $dataFactory;
+    private OrdonnanceTestDataFactory $dataFactory;
 
-       protected function setUp(): void
-       {
-              $this->client = static::createClient();
+    protected function setUp(): void
+    {
+        $this->client = static::createClient();
 
-              $this->client->disableReboot();
+        $this->client->disableReboot();
 
-              $container = static::getContainer();
+        $container = static::getContainer();
 
-              $this->entityManager = $container->get(
-                     EntityManagerInterface::class
-              );
+        $this->entityManager = $container->get(
+            EntityManagerInterface::class
+        );
 
-              DatabaseTestHelper::reconstruireSchema(
-                     $this->entityManager
-              );
+        DatabaseTestHelper::reconstruireSchema(
+            $this->entityManager
+        );
 
-              $this->dataFactory = new OrdonnanceTestDataFactory(
-                     $this->entityManager
-              );
-       }
+        $this->dataFactory = new OrdonnanceTestDataFactory(
+            $this->entityManager
+        );
+    }
 
-       protected function tearDown(): void
-       {
-              if ($this->entityManager->isOpen()) {
-                     $this->entityManager->clear();
-                     $this->entityManager->close();
-              }
+    protected function tearDown(): void
+    {
+        if ($this->entityManager->isOpen()) {
+            $this->entityManager->clear();
+            $this->entityManager->close();
+        }
 
-              parent::tearDown();
-       }
+        parent::tearDown();
+    }
 
-       public function testUtilisateurPharmacienExiste(): void
-       {
-              $donnees = $this->dataFactory->creer();
+    public function testUtilisateurPharmacienExiste(): void
+    {
+        $donnees = $this->dataFactory->creer();
 
-              self::assertArrayHasKey(
-                     'utilisateurPharmacien',
-                     $donnees
-              );
+        self::assertArrayHasKey(
+            'utilisateurPharmacien',
+            $donnees
+        );
 
-              self::assertArrayHasKey(
-                     'pharmacien',
-                     $donnees
-              );
+        self::assertArrayHasKey(
+            'pharmacien',
+            $donnees
+        );
 
-              $utilisateurPharmacien =
-                     $donnees['utilisateurPharmacien'];
+        $utilisateurPharmacien =
+            $donnees['utilisateurPharmacien'];
 
-              self::assertContains(
-                     'ROLE_PHARMACIEN',
-                     $utilisateurPharmacien->getRoles()
-              );
-       }
+        self::assertContains(
+            'ROLE_PHARMACIEN',
+            $utilisateurPharmacien->getRoles()
+        );
+    }
+
+    public function testPharmacienPeutAfficherSonDashboard(): void
+    {
+        $donnees = $this->dataFactory->creer();
+
+        $utilisateurPharmacien =
+            $donnees['utilisateurPharmacien'];
+
+        $this->client->loginUser(
+            $utilisateurPharmacien,
+            'main'
+        );
+
+        $this->client->request(
+            'GET',
+            '/pharmacien/dashboard'
+        );
+
+        self::assertResponseIsSuccessful();
+
+        self::assertSelectorTextContains(
+            'body',
+            'Tableau de bord pharmacien'
+        );
+
+        self::assertSelectorTextContains(
+            'body',
+            (string) $utilisateurPharmacien
+                ->getUserIdentifier()
+        );
+    }
 }
