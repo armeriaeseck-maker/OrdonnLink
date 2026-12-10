@@ -37,33 +37,56 @@
             </a>
         </header>
 
-        <section>
-            <div class="section-header">
-                <div>
-                    <p class="section-eyebrow">
-                        Parcours pharmacien
-                    </p>
+     <section>
+    <div class="section-header">
+        <div>
+            <p class="section-eyebrow">
+                Vérification
+            </p>
 
-                    <h2>
-                        Fonctionnalités prévues
-                    </h2>
-                </div>
-            </div>
+            <h2>
+                Rechercher une ordonnance
+            </h2>
+        </div>
+    </div>
 
-            <div class="empty-state">
-                <h3>
-                    Module en préparation
-                </h3>
+    <div class="panel">
+        <form
+            method="get"
+            action="{{ path('app_pharmacien_dashboard') }}"
+        >
+            <div class="form-group">
+                <label for="qrCode">
+                    Identifiant du QR Code
+                </label>
+
+                <input
+                    type="text"
+                    id="qrCode"
+                    name="qrCode"
+                    value="{{ qrCodeRecherche|default('') }}"
+                    minlength="32"
+                    maxlength="32"
+                    pattern="[A-Fa-f0-9]{32}"
+                    autocomplete="off"
+                    required
+                >
 
                 <p class="text-muted">
-                    Les fonctions de vérification
-                    d’ordonnance, de consultation
-                    des prescriptions et
-                    d’enregistrement des délivrances
-                    seront intégrées dans les
-                    prochaines étapes.
+                    Saisissez ou scannez l’identifiant
+                    hexadécimal de 32 caractères présent
+                    dans le QR Code de l’ordonnance.
                 </p>
             </div>
-        </section>
+
+            <button
+                type="submit"
+                class="button button--primary"
+            >
+                Rechercher l’ordonnance
+            </button>
+        </form>
+    </div>
+</section>
     </main>
 {% endblock %}

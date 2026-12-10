@@ -701,156 +701,235 @@ final class PharmacienDashboardControllerTest extends WebTestCase
             )
         );
     }
-public function testPharmacienNePeutPasDelivrerUneOrdonnanceArchivee(): void
-{
-    /*
+    public function testPharmacienNePeutPasDelivrerUneOrdonnanceArchivee(): void
+    {
+        /*
      * L’ordonnance est d’abord créée ACTIVE afin
      * d’obtenir un vrai formulaire et son jeton CSRF.
      */
-    $donnees = $this->dataFactory->creer();
+        $donnees = $this->dataFactory->creer();
 
-    $utilisateurPharmacien =
-        $donnees['utilisateurPharmacien'];
+        $utilisateurPharmacien =
+            $donnees['utilisateurPharmacien'];
 
-    $ordonnance =
-        $donnees['ordonnance'];
+        $ordonnance =
+            $donnees['ordonnance'];
 
-    $idOrdonnance =
-        $ordonnance->getIdOrdonnance();
+        $idOrdonnance =
+            $ordonnance->getIdOrdonnance();
 
-    if ($idOrdonnance === null) {
-        self::fail(
-            'L’ordonnance de test doit être enregistrée.'
+        if ($idOrdonnance === null) {
+            self::fail(
+                'L’ordonnance de test doit être enregistrée.'
+            );
+        }
+
+        $this->client->loginUser(
+            $utilisateurPharmacien,
+            'main'
         );
-    }
 
-    $this->client->loginUser(
-        $utilisateurPharmacien,
-        'main'
-    );
+        $urlConsultation = sprintf(
+            '/ordonnances/%d',
+            $idOrdonnance
+        );
 
-    $urlConsultation = sprintf(
-        '/ordonnances/%d',
-        $idOrdonnance
-    );
+        $urlDelivrance = sprintf(
+            '/pharmacien/ordonnances/%d/delivrer',
+            $idOrdonnance
+        );
 
-    $urlDelivrance = sprintf(
-        '/pharmacien/ordonnances/%d/delivrer',
-        $idOrdonnance
-    );
-
-    /*
+        /*
      * L’ordonnance est encore ACTIVE.
      * Le formulaire contient donc un jeton CSRF
      * associé à la session du pharmacien.
      */
-    $crawler = $this->client->request(
-        'GET',
-        $urlConsultation
-    );
+        $crawler = $this->client->request(
+            'GET',
+            $urlConsultation
+        );
 
-    self::assertResponseIsSuccessful();
+        self::assertResponseIsSuccessful();
 
-    $formulaires = $crawler->filter(
-        sprintf(
-            'form[action="%s"]',
-            $urlDelivrance
-        )
-    );
+        $formulaires = $crawler->filter(
+            sprintf(
+                'form[action="%s"]',
+                $urlDelivrance
+            )
+        );
 
-    self::assertCount(
-        1,
-        $formulaires
-    );
+        self::assertCount(
+            1,
+            $formulaires
+        );
 
-    $formulaire = $formulaires->form();
+        $formulaire = $formulaires->form();
 
-    $jetonCsrf = (string) $formulaire['_token']
-        ->getValue();
+        $jetonCsrf = (string) $formulaire['_token']
+            ->getValue();
 
-    self::assertNotSame(
-        '',
-        $jetonCsrf
-    );
+        self::assertNotSame(
+            '',
+            $jetonCsrf
+        );
 
-    /*
+        /*
      * L’ordonnance devient ensuite ARCHIVEE.
      */
-    $ordonnance->setStatut(
-        'ARCHIVEE'
-    );
+        $ordonnance->setStatut(
+            'ARCHIVEE'
+        );
 
-    $this->entityManager->flush();
+        $this->entityManager->flush();
 
-    /*
+        /*
      * Une ordonnance ARCHIVEE n’est plus consultable
      * par le pharmacien.
      */
-    $this->client->request(
-        'GET',
-        $urlConsultation
-    );
+        $this->client->request(
+            'GET',
+            $urlConsultation
+        );
 
-    self::assertResponseStatusCodeSame(
-        403
-    );
+        self::assertResponseStatusCodeSame(
+            403
+        );
 
-    /*
+        /*
      * Le jeton est valide, mais l’état métier de
      * l’ordonnance interdit la délivrance.
      */
-    $this->client->request(
-        'POST',
-        $urlDelivrance,
-        [
-            '_token' => $jetonCsrf,
-        ]
-    );
+        $this->client->request(
+            'POST',
+            $urlDelivrance,
+            [
+                '_token' => $jetonCsrf,
+            ]
+        );
 
-    self::assertResponseStatusCodeSame(
-        403
-    );
+        self::assertResponseStatusCodeSame(
+            403
+        );
 
-    $connection = $this->entityManager
-        ->getConnection();
+        $connection = $this->entityManager
+            ->getConnection();
 
-    $nombreDelivrances = (int) $connection->fetchOne(
-        <<<'SQL'
+        $nombreDelivrances = (int) $connection->fetchOne(
+            <<<'SQL'
             SELECT COUNT(*)
             FROM delivrance
             WHERE fk_Ordonnance = :ordonnance
         SQL,
-        [
-            'ordonnance' => $idOrdonnance,
-        ]
-    );
+            [
+                'ordonnance' => $idOrdonnance,
+            ]
+        );
 
-    self::assertSame(
-        0,
-        $nombreDelivrances
-    );
+        self::assertSame(
+            0,
+            $nombreDelivrances
+        );
 
-    $statutOrdonnance = $connection->fetchOne(
-        <<<'SQL'
+        $statutOrdonnance = $connection->fetchOne(
+            <<<'SQL'
             SELECT statut
             FROM ordonnance
             WHERE idOrdonnance = :ordonnance
         SQL,
-        [
-            'ordonnance' => $idOrdonnance,
-        ]
-    );
+            [
+                'ordonnance' => $idOrdonnance,
+            ]
+        );
 
-    self::assertSame(
-        'ARCHIVEE',
-        (string) $statutOrdonnance
-    );
+        self::assertSame(
+            'ARCHIVEE',
+            (string) $statutOrdonnance
+        );
 
-    self::assertSame(
-        'ordonnlink_test',
-        (string) $connection->fetchOne(
-            'SELECT DATABASE()'
-        )
-    );
-}
+        self::assertSame(
+            'ordonnlink_test',
+            (string) $connection->fetchOne(
+                'SELECT DATABASE()'
+            )
+        );
+    }
+    public function testPharmacienRechercheUneOrdonnanceParQrCode(): void
+    {
+        $donnees = $this->dataFactory->creer();
+
+        $utilisateurPharmacien =
+            $donnees['utilisateurPharmacien'];
+
+        $ordonnance =
+            $donnees['ordonnance'];
+
+        $idOrdonnance =
+            $ordonnance->getIdOrdonnance();
+
+        $qrCode =
+            $ordonnance->getQrCode();
+
+        if (
+            $idOrdonnance === null
+            || $qrCode === null
+        ) {
+            self::fail(
+                'L’ordonnance de test doit être enregistrée avec un QR Code.'
+            );
+        }
+
+        $this->client->loginUser(
+            $utilisateurPharmacien,
+            'main'
+        );
+
+        /*
+     * Le QR Code est volontairement entouré d’espaces
+     * et converti en majuscules pour vérifier
+     * sa normalisation par le repository.
+     */
+        $this->client->request(
+            'GET',
+            '/pharmacien/dashboard',
+            [
+                'qrCode' => sprintf(
+                    '  %s  ',
+                    strtoupper($qrCode)
+                ),
+            ]
+        );
+
+        self::assertResponseRedirects(
+            sprintf(
+                '/ordonnances/%d',
+                $idOrdonnance
+            )
+        );
+
+        $this->client->followRedirect();
+
+        self::assertResponseIsSuccessful();
+
+        self::assertSelectorTextContains(
+            'body',
+            sprintf(
+                'Ordonnance n° %d',
+                $idOrdonnance
+            )
+        );
+
+        self::assertSelectorTextContains(
+            'body',
+            'Médicament fictif'
+        );
+
+        self::assertSame(
+            'ordonnlink_test',
+            (string) $this->entityManager
+                ->getConnection()
+                ->fetchOne(
+                    'SELECT DATABASE()'
+                )
+        );
+    }
 }
