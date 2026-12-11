@@ -245,4 +245,281 @@ final class AdminUtilisateurControllerTest extends WebTestCase
                 )
         );
     }
+public function testAdministrateurDesactivePuisReactiveUtilisateur(): void
+{
+    $suffixe = bin2hex(
+        random_bytes(6)
+    );
+
+    $administrateur = (new Utilisateur())
+        ->setEmail(
+            sprintf(
+                'administrateur.toggle.%s@ordonnlink.test',
+                $suffixe
+            )
+        )
+        ->setRoles([
+            'ROLE_ADMIN',
+        ])
+        ->setPassword(
+            'hash-test-administrateur'
+        )
+        ->setActif(true);
+
+    $utilisateurCible = (new Utilisateur())
+        ->setEmail(
+            sprintf(
+                'utilisateur.toggle.%s@ordonnlink.test',
+                $suffixe
+            )
+        )
+        ->setRoles([
+            'ROLE_PATIENT',
+        ])
+        ->setPassword(
+            'hash-test-utilisateur-cible'
+        )
+        ->setActif(true);
+
+    $this->entityManager->persist(
+        $administrateur
+    );
+
+    $this->entityManager->persist(
+        $utilisateurCible
+    );
+
+    $this->entityManager->flush();
+
+    $idAdministrateur =
+        $administrateur->getIdUtilisateur();
+
+    $idUtilisateurCible =
+        $utilisateurCible->getIdUtilisateur();
+
+    if (
+        $idAdministrateur === null
+        || $idUtilisateurCible === null
+    ) {
+        self::fail(
+            'Les utilisateurs de test doivent être enregistrés.'
+        );
+    }
+
+    $connection = $this->entityManager
+        ->getConnection();
+
+    $nombreUtilisateursAvant = (int) $connection->fetchOne(
+        'SELECT COUNT(*) FROM utilisateur'
+    );
+
+    $this->client->loginUser(
+        $administrateur,
+        'main'
+    );
+
+    $urlBascule = sprintf(
+        '/admin/utilisateurs/%d/basculer-etat',
+        $idUtilisateurCible
+    );
+
+    /*
+     * Ouverture de la liste et récupération du véritable
+     * formulaire CSRF de désactivation.
+     */
+    $crawler = $this->client->request(
+        'GET',
+        '/admin/utilisateurs'
+    );
+
+    self::assertResponseIsSuccessful();
+
+    $formulaires = $crawler->filter(
+        sprintf(
+            'form[action="%s"]',
+            $urlBascule
+        )
+    );
+
+    self::assertCount(
+        1,
+        $formulaires
+    );
+
+    $formulaireDesactivation =
+        $formulaires->form();
+
+    self::assertSame(
+        'POST',
+        strtoupper(
+            $formulaireDesactivation->getMethod()
+        )
+    );
+
+    self::assertTrue(
+        $formulaireDesactivation->has('_token')
+    );
+
+    self::assertNotSame(
+        '',
+        (string) $formulaireDesactivation['_token']
+            ->getValue()
+    );
+
+    self::assertSelectorTextContains(
+        sprintf(
+            'form[action="%s"] button[type="submit"]',
+            $urlBascule
+        ),
+        'Désactiver'
+    );
+
+    /*
+     * Première bascule : le compte actif devient inactif.
+     */
+    $this->client->submit(
+        $formulaireDesactivation
+    );
+
+    self::assertResponseRedirects(
+        '/admin/utilisateurs'
+    );
+
+    $this->client->followRedirect();
+
+    self::assertResponseIsSuccessful();
+
+    $etatApresDesactivation = (int) $connection->fetchOne(
+        <<<'SQL'
+            SELECT actif
+            FROM utilisateur
+            WHERE idUtilisateur = :utilisateur
+        SQL,
+        [
+            'utilisateur' => $idUtilisateurCible,
+        ]
+    );
+
+    self::assertSame(
+        0,
+        $etatApresDesactivation
+    );
+
+    /*
+     * Après désactivation, le formulaire doit proposer
+     * la réactivation du même compte.
+     */
+    self::assertSelectorTextContains(
+        sprintf(
+            'form[action="%s"] button[type="submit"]',
+            $urlBascule
+        ),
+        'Activer'
+    );
+
+    $formulairesReactivation = $this->client
+        ->getCrawler()
+        ->filter(
+            sprintf(
+                'form[action="%s"]',
+                $urlBascule
+            )
+        );
+
+    self::assertCount(
+        1,
+        $formulairesReactivation
+    );
+
+    $formulaireReactivation =
+        $formulairesReactivation->form();
+
+    self::assertSame(
+        'POST',
+        strtoupper(
+            $formulaireReactivation->getMethod()
+        )
+    );
+
+    self::assertNotSame(
+        '',
+        (string) $formulaireReactivation['_token']
+            ->getValue()
+    );
+
+    /*
+     * Deuxième bascule : le compte redevient actif.
+     */
+    $this->client->submit(
+        $formulaireReactivation
+    );
+
+    self::assertResponseRedirects(
+        '/admin/utilisateurs'
+    );
+
+    $this->client->followRedirect();
+
+    self::assertResponseIsSuccessful();
+
+    $etatApresReactivation = (int) $connection->fetchOne(
+        <<<'SQL'
+            SELECT actif
+            FROM utilisateur
+            WHERE idUtilisateur = :utilisateur
+        SQL,
+        [
+            'utilisateur' => $idUtilisateurCible,
+        ]
+    );
+
+    self::assertSame(
+        1,
+        $etatApresReactivation
+    );
+
+    self::assertSelectorTextContains(
+        sprintf(
+            'form[action="%s"] button[type="submit"]',
+            $urlBascule
+        ),
+        'Désactiver'
+    );
+
+    /*
+     * La bascule ne doit créer ni supprimer de compte.
+     */
+    self::assertSame(
+        $nombreUtilisateursAvant,
+        (int) $connection->fetchOne(
+            'SELECT COUNT(*) FROM utilisateur'
+        )
+    );
+
+    /*
+     * Le compte administrateur doit rester actif.
+     */
+    $etatAdministrateur = (int) $connection->fetchOne(
+        <<<'SQL'
+            SELECT actif
+            FROM utilisateur
+            WHERE idUtilisateur = :administrateur
+        SQL,
+        [
+            'administrateur' => $idAdministrateur,
+        ]
+    );
+
+    self::assertSame(
+        1,
+        $etatAdministrateur
+    );
+
+    self::assertSame(
+        'ordonnlink_test',
+        (string) $connection->fetchOne(
+            'SELECT DATABASE()'
+        )
+    );
+}
 }
