@@ -932,4 +932,449 @@ final class PharmacienDashboardControllerTest extends WebTestCase
                 )
         );
     }
+    public function testRechercheQrMalFormeAfficheUneErreur(): void
+    {
+        $donnees = $this->dataFactory->creer();
+
+        $utilisateurPharmacien =
+            $donnees['utilisateurPharmacien'];
+
+        $qrCodeInvalide =
+            'qr-invalide';
+
+        $this->client->loginUser(
+            $utilisateurPharmacien,
+            'main'
+        );
+
+        $this->client->request(
+            'GET',
+            '/pharmacien/dashboard',
+            [
+                'qrCode' => $qrCodeInvalide,
+            ]
+        );
+
+        self::assertResponseStatusCodeSame(
+            404
+        );
+
+        self::assertSelectorTextContains(
+            'body',
+            'Aucune ordonnance ne correspond à ce QR Code.'
+        );
+
+        self::assertInputValueSame(
+            'qrCode',
+            $qrCodeInvalide
+        );
+
+        self::assertSame(
+            'ordonnlink_test',
+            (string) $this->entityManager
+                ->getConnection()
+                ->fetchOne(
+                    'SELECT DATABASE()'
+                )
+        );
+    }
+    public function testRechercheQrValideMaisInconnuAfficheUneErreur(): void
+    {
+        $donnees = $this->dataFactory->creer();
+
+        $utilisateurPharmacien =
+            $donnees['utilisateurPharmacien'];
+
+        $qrCodeExistant = strtolower(
+            (string) $donnees['ordonnance']
+                ->getQrCode()
+        );
+
+        $qrCodeInconnu =
+            str_repeat('f', 32);
+
+        if ($qrCodeInconnu === $qrCodeExistant) {
+            $qrCodeInconnu =
+                str_repeat('e', 32);
+        }
+
+        $this->client->loginUser(
+            $utilisateurPharmacien,
+            'main'
+        );
+
+        $this->client->request(
+            'GET',
+            '/pharmacien/dashboard',
+            [
+                'qrCode' => $qrCodeInconnu,
+            ]
+        );
+
+        self::assertResponseStatusCodeSame(
+            404
+        );
+
+        self::assertSelectorTextContains(
+            'body',
+            'Aucune ordonnance ne correspond à ce QR Code.'
+        );
+
+        self::assertInputValueSame(
+            'qrCode',
+            $qrCodeInconnu
+        );
+
+        self::assertSame(
+            'ordonnlink_test',
+            (string) $this->entityManager
+                ->getConnection()
+                ->fetchOne(
+                    'SELECT DATABASE()'
+                )
+        );
+    }
+    public function testRechercheQrOrdonnanceArchiveeAfficheUneErreur(): void
+    {
+        $donnees = $this->dataFactory->creer(
+            statutOrdonnance: 'ARCHIVEE'
+        );
+
+        $utilisateurPharmacien =
+            $donnees['utilisateurPharmacien'];
+
+        $ordonnance =
+            $donnees['ordonnance'];
+
+        $qrCode =
+            $ordonnance->getQrCode();
+
+        $idOrdonnance =
+            $ordonnance->getIdOrdonnance();
+
+        if (
+            $qrCode === null
+            || $idOrdonnance === null
+        ) {
+            self::fail(
+                'L’ordonnance de test doit être enregistrée avec un QR Code.'
+            );
+        }
+
+        $this->client->loginUser(
+            $utilisateurPharmacien,
+            'main'
+        );
+
+        $this->client->request(
+            'GET',
+            '/pharmacien/dashboard',
+            [
+                'qrCode' => $qrCode,
+            ]
+        );
+
+        self::assertResponseStatusCodeSame(
+            403
+        );
+
+        self::assertSelectorTextContains(
+            'body',
+            'Cette ordonnance ne peut pas être consultée ou délivrée.'
+        );
+
+        self::assertInputValueSame(
+            'qrCode',
+            $qrCode
+        );
+
+        /*
+     * La recherche refusée ne doit pas créer
+     * de délivrance ni modifier l’ordonnance.
+     */
+        $connection = $this->entityManager
+            ->getConnection();
+
+        $nombreDelivrances = (int) $connection->fetchOne(
+            <<<'SQL'
+            SELECT COUNT(*)
+            FROM delivrance
+            WHERE fk_Ordonnance = :ordonnance
+        SQL,
+            [
+                'ordonnance' => $idOrdonnance,
+            ]
+        );
+
+        self::assertSame(
+            0,
+            $nombreDelivrances
+        );
+
+        $statutOrdonnance = $connection->fetchOne(
+            <<<'SQL'
+            SELECT statut
+            FROM ordonnance
+            WHERE idOrdonnance = :ordonnance
+        SQL,
+            [
+                'ordonnance' => $idOrdonnance,
+            ]
+        );
+
+        self::assertSame(
+            'ARCHIVEE',
+            (string) $statutOrdonnance
+        );
+
+        self::assertSame(
+            'ordonnlink_test',
+            (string) $connection->fetchOne(
+                'SELECT DATABASE()'
+            )
+        );
+    }
+    public function testRechercheQrOrdonnanceExpireeAfficheUneErreur(): void
+    {
+        $donnees = $this->dataFactory->creer();
+
+        $utilisateurPharmacien =
+            $donnees['utilisateurPharmacien'];
+
+        $ordonnance =
+            $donnees['ordonnance'];
+
+        $qrCode =
+            $ordonnance->getQrCode();
+
+        $idOrdonnance =
+            $ordonnance->getIdOrdonnance();
+
+        if (
+            $qrCode === null
+            || $idOrdonnance === null
+        ) {
+            self::fail(
+                'L’ordonnance de test doit être enregistrée avec un QR Code.'
+            );
+        }
+
+        /*
+     * L’ordonnance reste ACTIVE, mais elle devient expirée.
+     */
+        $ordonnance->setDateExpiration(
+            new \DateTimeImmutable(
+                'yesterday'
+            )
+        );
+
+        $this->entityManager->flush();
+
+        $this->client->loginUser(
+            $utilisateurPharmacien,
+            'main'
+        );
+
+        $this->client->request(
+            'GET',
+            '/pharmacien/dashboard',
+            [
+                'qrCode' => $qrCode,
+            ]
+        );
+
+        self::assertResponseStatusCodeSame(
+            403
+        );
+
+        self::assertSelectorTextContains(
+            'body',
+            'Cette ordonnance ne peut pas être consultée ou délivrée.'
+        );
+
+        self::assertInputValueSame(
+            'qrCode',
+            $qrCode
+        );
+
+        $connection = $this->entityManager
+            ->getConnection();
+
+        $nombreDelivrances = (int) $connection->fetchOne(
+            <<<'SQL'
+            SELECT COUNT(*)
+            FROM delivrance
+            WHERE fk_Ordonnance = :ordonnance
+        SQL,
+            [
+                'ordonnance' => $idOrdonnance,
+            ]
+        );
+
+        self::assertSame(
+            0,
+            $nombreDelivrances
+        );
+
+        $statutOrdonnance = $connection->fetchOne(
+            <<<'SQL'
+            SELECT statut
+            FROM ordonnance
+            WHERE idOrdonnance = :ordonnance
+        SQL,
+            [
+                'ordonnance' => $idOrdonnance,
+            ]
+        );
+
+        self::assertSame(
+            'ACTIVE',
+            (string) $statutOrdonnance
+        );
+
+        self::assertSame(
+            'ordonnlink_test',
+            (string) $connection->fetchOne(
+                'SELECT DATABASE()'
+            )
+        );
+    }
+    public function testRechercheQrOrdonnanceDejaDelivreeAfficheUneErreur(): void
+    {
+        $donnees = $this->dataFactory->creer();
+
+        $utilisateurPharmacien =
+            $donnees['utilisateurPharmacien'];
+
+        $ordonnance =
+            $donnees['ordonnance'];
+
+        $qrCode =
+            $ordonnance->getQrCode();
+
+        $idOrdonnance =
+            $ordonnance->getIdOrdonnance();
+
+        if (
+            $qrCode === null
+            || $idOrdonnance === null
+        ) {
+            self::fail(
+                'L’ordonnance de test doit être enregistrée avec un QR Code.'
+            );
+        }
+
+        $this->client->loginUser(
+            $utilisateurPharmacien,
+            'main'
+        );
+
+        $urlConsultation = sprintf(
+            '/ordonnances/%d',
+            $idOrdonnance
+        );
+
+        $urlDelivrance = sprintf(
+            '/pharmacien/ordonnances/%d/delivrer',
+            $idOrdonnance
+        );
+
+        /*
+     * Première délivrance autorisée depuis le formulaire réel.
+     */
+        $crawler = $this->client->request(
+            'GET',
+            $urlConsultation
+        );
+
+        self::assertResponseIsSuccessful();
+
+        $formulaires = $crawler->filter(
+            sprintf(
+                'form[action="%s"]',
+                $urlDelivrance
+            )
+        );
+
+        self::assertCount(
+            1,
+            $formulaires
+        );
+
+        $this->client->submit(
+            $formulaires->form()
+        );
+
+        self::assertResponseRedirects(
+            '/pharmacien/dashboard'
+        );
+
+        /*
+     * La même ordonnance est ensuite recherchée par QR.
+     * Son statut DELIVREE doit empêcher sa consultation.
+     */
+        $this->client->request(
+            'GET',
+            '/pharmacien/dashboard',
+            [
+                'qrCode' => $qrCode,
+            ]
+        );
+
+        self::assertResponseStatusCodeSame(
+            403
+        );
+
+        self::assertSelectorTextContains(
+            'body',
+            'Cette ordonnance ne peut pas être consultée ou délivrée.'
+        );
+
+        self::assertInputValueSame(
+            'qrCode',
+            $qrCode
+        );
+
+        $connection = $this->entityManager
+            ->getConnection();
+
+        $nombreDelivrances = (int) $connection->fetchOne(
+            <<<'SQL'
+            SELECT COUNT(*)
+            FROM delivrance
+            WHERE fk_Ordonnance = :ordonnance
+        SQL,
+            [
+                'ordonnance' => $idOrdonnance,
+            ]
+        );
+
+        self::assertSame(
+            1,
+            $nombreDelivrances
+        );
+
+        $statutOrdonnance = $connection->fetchOne(
+            <<<'SQL'
+            SELECT statut
+            FROM ordonnance
+            WHERE idOrdonnance = :ordonnance
+        SQL,
+            [
+                'ordonnance' => $idOrdonnance,
+            ]
+        );
+
+        self::assertSame(
+            'DELIVREE',
+            (string) $statutOrdonnance
+        );
+
+        self::assertSame(
+            'ordonnlink_test',
+            (string) $connection->fetchOne(
+                'SELECT DATABASE()'
+            )
+        );
+    }
 }
