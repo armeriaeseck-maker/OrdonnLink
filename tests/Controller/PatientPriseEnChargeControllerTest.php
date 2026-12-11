@@ -7,6 +7,8 @@ use App\Tests\Support\DatabaseTestHelper;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use App\Entity\Patient;
+use App\Entity\Utilisateur;
 
 final class PatientPriseEnChargeControllerTest extends WebTestCase
 {
@@ -765,6 +767,268 @@ $priseEnChargeEnBase = $connection->fetchAssociative(
     self::assertSame(
         0,
         $nombreRefus
+    );
+
+    self::assertSame(
+        'ordonnlink_test',
+        (string) $connection->fetchOne(
+            'SELECT DATABASE()'
+        )
+    );
+}
+public function testAutrePatientNePeutPasConfirmerLaDemande(): void
+{
+    $donnees = $this->dataFactory->creer();
+
+    $patientProprietaire =
+        $donnees['patient'];
+
+    $priseEnCharge =
+        $donnees['priseEnCharge'];
+
+    $idPatientProprietaire =
+        $patientProprietaire->getIdPatient();
+
+    $idPriseEnCharge =
+        $priseEnCharge->getIdPriseEnChargePatient();
+
+    if (
+        $idPatientProprietaire === null
+        || $idPriseEnCharge === null
+    ) {
+        self::fail(
+            'Les données de test doivent être enregistrées.'
+        );
+    }
+
+    /*
+     * Création d’un second compte patient distinct.
+     */
+    $suffixe = bin2hex(
+        random_bytes(6)
+    );
+
+    $utilisateurAutrePatient = (new Utilisateur())
+        ->setEmail(
+            sprintf(
+                'autre.patient.%s@ordonnlink.test',
+                $suffixe
+            )
+        )
+        ->setRoles([
+            'ROLE_PATIENT',
+        ])
+        ->setPassword(
+            'hash-test-autre-patient'
+        )
+        ->setActif(true);
+
+    $autrePatient = (new Patient())
+        ->setNom(
+            'Autre'
+        )
+        ->setPrenom(
+            'Patient'
+        )
+        ->setNumeroSecuriteSociale(
+            sprintf(
+                'AUTRE-TEST-%s',
+                $suffixe
+            )
+        )
+        ->setDateNaissance(
+            new \DateTimeImmutable(
+                '1992-02-02'
+            )
+        )
+        ->setAdresse(
+            'Adresse autre patient'
+        )
+        ->setTelephone(
+            '0600000099'
+        )
+        ->setUtilisateur(
+            $utilisateurAutrePatient
+        );
+
+    $this->entityManager->persist(
+        $utilisateurAutrePatient
+    );
+
+    $this->entityManager->persist(
+        $autrePatient
+    );
+
+    $this->entityManager->flush();
+
+    $idUtilisateurAutrePatient =
+        $utilisateurAutrePatient->getIdUtilisateur();
+
+    $idAutrePatient =
+        $autrePatient->getIdPatient();
+
+    if (
+        $idUtilisateurAutrePatient === null
+        || $idAutrePatient === null
+    ) {
+        self::fail(
+            'Le second patient doit être enregistré.'
+        );
+    }
+
+    $this->client->loginUser(
+        $utilisateurAutrePatient,
+        'main'
+    );
+
+    /*
+     * La demande appartient au patient principal.
+     * Le second patient tente directement de la confirmer.
+     *
+     * La vérification de propriété est réalisée avant
+     * celle du jeton CSRF dans le contrôleur.
+     */
+    $this->client->request(
+        'POST',
+        sprintf(
+            '/patient/prise-en-charge/%d/confirmer',
+            $idPriseEnCharge
+        ),
+        [
+            '_token' => 'jeton-non-utilise',
+        ]
+    );
+
+    self::assertResponseStatusCodeSame(
+        403
+    );
+
+    $connection = $this->entityManager
+        ->getConnection();
+
+    /*
+     * La prise en charge du patient principal
+     * doit rester totalement inchangée.
+     */
+    $priseEnChargeEnBase =
+        $connection->fetchAssociative(
+            <<<'SQL'
+                SELECT
+                    actif,
+                    autorisationConfirmee,
+                    dateAutorisation,
+                    dateFin,
+                    fk_Patient
+                FROM prise_en_charge_patient
+                WHERE idPriseEnChargePatient = :priseEnCharge
+                LIMIT 1
+            SQL,
+            [
+                'priseEnCharge' => $idPriseEnCharge,
+            ]
+        );
+
+    self::assertIsArray(
+        $priseEnChargeEnBase
+    );
+
+    self::assertSame(
+        1,
+        (int) $priseEnChargeEnBase['actif']
+    );
+
+    self::assertSame(
+        0,
+        (int) $priseEnChargeEnBase[
+            'autorisationConfirmee'
+        ]
+    );
+
+    self::assertNull(
+        $priseEnChargeEnBase['dateAutorisation']
+    );
+
+    self::assertNull(
+        $priseEnChargeEnBase['dateFin']
+    );
+
+    self::assertSame(
+        (string) $idPatientProprietaire,
+        (string) $priseEnChargeEnBase['fk_Patient']
+    );
+
+    /*
+     * Aucun journal d’autorisation ne doit être créé
+     * pour le patient propriétaire ou l’autre patient.
+     */
+    $nombreAutorisations = (int) $connection->fetchOne(
+        <<<'SQL'
+            SELECT COUNT(*)
+            FROM journal_activite
+            WHERE action = :action
+              AND (
+                    fk_Patient = :patientProprietaire
+                    OR fk_Patient = :autrePatient
+                  )
+        SQL,
+        [
+            'action' => self::ACTION_AUTORISATION,
+            'patientProprietaire' => $idPatientProprietaire,
+            'autrePatient' => $idAutrePatient,
+        ]
+    );
+
+    self::assertSame(
+        0,
+        $nombreAutorisations
+    );
+
+    /*
+     * La tentative interdite ne doit pas non plus
+     * créer un journal de refus métier.
+     */
+    $nombreRefus = (int) $connection->fetchOne(
+        <<<'SQL'
+            SELECT COUNT(*)
+            FROM journal_activite
+            WHERE action = :action
+              AND (
+                    fk_Patient = :patientProprietaire
+                    OR fk_Patient = :autrePatient
+                  )
+        SQL,
+        [
+            'action' => 'REFUS_PRISE_EN_CHARGE',
+            'patientProprietaire' => $idPatientProprietaire,
+            'autrePatient' => $idAutrePatient,
+        ]
+    );
+
+    self::assertSame(
+        0,
+        $nombreRefus
+    );
+
+    /*
+     * Aucun journal ne doit être associé au compte
+     * du patient non propriétaire.
+     */
+    $nombreJournauxAutrePatient =
+        (int) $connection->fetchOne(
+            <<<'SQL'
+                SELECT COUNT(*)
+                FROM journal_activite
+                WHERE fk_Utilisateur = :utilisateur
+            SQL,
+            [
+                'utilisateur' =>
+                    $idUtilisateurAutrePatient,
+            ]
+        );
+
+    self::assertSame(
+        0,
+        $nombreJournauxAutrePatient
     );
 
     self::assertSame(
