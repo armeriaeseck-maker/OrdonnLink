@@ -1316,4 +1316,343 @@ public function testDemandeDejaEnAttenteNeCreeNiDoublonNiNouveauJournal(): void
         )
     );
 }
+public function testPriseEnChargeDejaAutoriseeResteInchangee(): void
+{
+    $donnees = $this->dataFactory->creer(
+        autoriserSecondMedecin: true
+    );
+
+    $patient = $donnees['patient'];
+    $secondMedecin = $donnees['secondMedecin'];
+    $utilisateurSecondMedecin =
+        $donnees['utilisateurSecondMedecin'];
+    $priseEnCharge = $donnees['priseEnCharge'];
+
+    $idPatient = $patient->getIdPatient();
+    $idMedecin = $secondMedecin->getIdMedecin();
+    $idPriseEnCharge =
+        $priseEnCharge->getIdPriseEnChargePatient();
+    $idUtilisateur =
+        $utilisateurSecondMedecin->getIdUtilisateur();
+
+    if (
+        $idPatient === null
+        || $idMedecin === null
+        || $idPriseEnCharge === null
+        || $idUtilisateur === null
+    ) {
+        self::fail(
+            'Les données de test doivent être enregistrées.'
+        );
+    }
+
+    $connection = $this->entityManager
+        ->getConnection();
+
+    /*
+     * La factory fournit ici une prise en charge active,
+     * autorisée et datée.
+     */
+    $etatAvant = $connection->fetchAssociative(
+        <<<'SQL'
+            SELECT
+                idPriseEnChargePatient,
+                actif,
+                autorisationConfirmee,
+                dateAutorisation,
+                dateDebut,
+                dateFin,
+                fk_Medecin,
+                fk_Patient
+            FROM prise_en_charge_patient
+            WHERE idPriseEnChargePatient = :priseEnCharge
+            LIMIT 1
+        SQL,
+        [
+            'priseEnCharge' => $idPriseEnCharge,
+        ]
+    );
+
+    self::assertIsArray(
+        $etatAvant
+    );
+
+    self::assertSame(
+        1,
+        (int) $etatAvant['actif']
+    );
+
+    self::assertSame(
+        1,
+        (int) $etatAvant['autorisationConfirmee']
+    );
+
+    self::assertNotNull(
+        $etatAvant['dateAutorisation']
+    );
+
+    self::assertNull(
+        $etatAvant['dateFin']
+    );
+
+    $nombrePrisesEnChargeAvant = (int) $connection->fetchOne(
+        <<<'SQL'
+            SELECT COUNT(*)
+            FROM prise_en_charge_patient
+            WHERE fk_Medecin = :medecin
+              AND fk_Patient = :patient
+        SQL,
+        [
+            'medecin' => $idMedecin,
+            'patient' => $idPatient,
+        ]
+    );
+
+    self::assertSame(
+        1,
+        $nombrePrisesEnChargeAvant
+    );
+
+    $nombreDemandesAvant = (int) $connection->fetchOne(
+        <<<'SQL'
+            SELECT COUNT(*)
+            FROM journal_activite
+            WHERE action = 'DEMANDE_PRISE_EN_CHARGE'
+              AND fk_Utilisateur = :utilisateur
+              AND fk_Patient = :patient
+        SQL,
+        [
+            'utilisateur' => $idUtilisateur,
+            'patient' => $idPatient,
+        ]
+    );
+
+    $nombreReactivationsAvant = (int) $connection->fetchOne(
+        <<<'SQL'
+            SELECT COUNT(*)
+            FROM journal_activite
+            WHERE action = 'REACTIVATION_PRISE_EN_CHARGE'
+              AND fk_Utilisateur = :utilisateur
+              AND fk_Patient = :patient
+        SQL,
+        [
+            'utilisateur' => $idUtilisateur,
+            'patient' => $idPatient,
+        ]
+    );
+
+    $this->client->loginUser(
+        $utilisateurSecondMedecin,
+        'main'
+    );
+
+    /*
+     * Le dashboard doit présenter la prise en charge
+     * comme autorisée, sans nouveau formulaire de demande.
+     */
+    $crawler = $this->client->request(
+        'GET',
+        '/medecin/dashboard?recherche=Patient'
+    );
+
+    self::assertResponseIsSuccessful();
+
+    self::assertSelectorTextContains(
+        'body',
+        'Autorisée'
+    );
+
+    $urlDemande = sprintf(
+        '/medecin/patient/%d/prise-en-charge/demander',
+        $idPatient
+    );
+
+    self::assertCount(
+        0,
+        $crawler->filter(
+            sprintf(
+                'form[action="%s"]',
+                $urlDemande
+            )
+        )
+    );
+
+    /*
+     * Génération d’un véritable jeton CSRF pour simuler
+     * un POST direct contournant l’interface.
+     */
+    $container = static::getContainer();
+
+    $requestStack = $container->get(
+        'request_stack'
+    );
+
+    $gestionnaireCsrf = $container->get(
+        'security.csrf.token_manager'
+    );
+
+    $requeteCourante = $this->client->getRequest();
+
+    $requestStack->push(
+        $requeteCourante
+    );
+
+    try {
+        $jetonCsrf = $gestionnaireCsrf
+            ->getToken(
+                sprintf(
+                    'demander-prise-en-charge-%d',
+                    $idPatient
+                )
+            )
+            ->getValue();
+
+        /*
+         * La sauvegarde rend le jeton disponible pour
+         * la requête HTTP suivante.
+         */
+        $requeteCourante
+            ->getSession()
+            ->save();
+    } finally {
+        $requestStack->pop();
+    }
+
+    self::assertNotSame(
+        '',
+        $jetonCsrf
+    );
+
+    $this->client->request(
+        'POST',
+        $urlDemande,
+        [
+            '_token' => $jetonCsrf,
+        ]
+    );
+
+    self::assertResponseRedirects(
+        '/medecin/dashboard?recherche=Patient'
+    );
+
+    /*
+     * Le retour anticipé du service doit conserver
+     * strictement toutes les données existantes.
+     */
+    $etatApres = $connection->fetchAssociative(
+        <<<'SQL'
+            SELECT
+                idPriseEnChargePatient,
+                actif,
+                autorisationConfirmee,
+                dateAutorisation,
+                dateDebut,
+                dateFin,
+                fk_Medecin,
+                fk_Patient
+            FROM prise_en_charge_patient
+            WHERE idPriseEnChargePatient = :priseEnCharge
+            LIMIT 1
+        SQL,
+        [
+            'priseEnCharge' => $idPriseEnCharge,
+        ]
+    );
+
+    self::assertIsArray(
+        $etatApres
+    );
+
+    self::assertSame(
+        $etatAvant,
+        $etatApres
+    );
+
+    self::assertSame(
+        (string) $idPriseEnCharge,
+        (string) $etatApres[
+            'idPriseEnChargePatient'
+        ]
+    );
+
+    self::assertSame(
+        1,
+        (int) $etatApres['actif']
+    );
+
+    self::assertSame(
+        1,
+        (int) $etatApres['autorisationConfirmee']
+    );
+
+    self::assertSame(
+        (string) $etatAvant['dateAutorisation'],
+        (string) $etatApres['dateAutorisation']
+    );
+
+    self::assertSame(
+        $nombrePrisesEnChargeAvant,
+        (int) $connection->fetchOne(
+            <<<'SQL'
+                SELECT COUNT(*)
+                FROM prise_en_charge_patient
+                WHERE fk_Medecin = :medecin
+                  AND fk_Patient = :patient
+            SQL,
+            [
+                'medecin' => $idMedecin,
+                'patient' => $idPatient,
+            ]
+        )
+    );
+
+    /*
+     * Aucun nouveau journal de demande ou de
+     * réactivation ne doit être ajouté.
+     */
+    $nombreDemandesApres = (int) $connection->fetchOne(
+        <<<'SQL'
+            SELECT COUNT(*)
+            FROM journal_activite
+            WHERE action = 'DEMANDE_PRISE_EN_CHARGE'
+              AND fk_Utilisateur = :utilisateur
+              AND fk_Patient = :patient
+        SQL,
+        [
+            'utilisateur' => $idUtilisateur,
+            'patient' => $idPatient,
+        ]
+    );
+
+    self::assertSame(
+        $nombreDemandesAvant,
+        $nombreDemandesApres
+    );
+
+    $nombreReactivationsApres = (int) $connection->fetchOne(
+        <<<'SQL'
+            SELECT COUNT(*)
+            FROM journal_activite
+            WHERE action = 'REACTIVATION_PRISE_EN_CHARGE'
+              AND fk_Utilisateur = :utilisateur
+              AND fk_Patient = :patient
+        SQL,
+        [
+            'utilisateur' => $idUtilisateur,
+            'patient' => $idPatient,
+        ]
+    );
+
+    self::assertSame(
+        $nombreReactivationsAvant,
+        $nombreReactivationsApres
+    );
+
+    self::assertSame(
+        'ordonnlink_test',
+        (string) $connection->fetchOne(
+            'SELECT DATABASE()'
+        )
+    );
+}
 }
