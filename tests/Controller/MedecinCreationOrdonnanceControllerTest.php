@@ -11,6 +11,8 @@ use App\Tests\Support\DatabaseTestHelper;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Twig\Environment;
+
 
 final class MedecinCreationOrdonnanceControllerTest extends WebTestCase
 {
@@ -450,6 +452,147 @@ final class MedecinCreationOrdonnanceControllerTest extends WebTestCase
          * Protection finale contre une exécution dans
          * la base de développement.
          */
+        self::assertSame(
+            'ordonnlink_test',
+            (string) $this->entityManager
+                ->getConnection()
+                ->fetchOne(
+                    'SELECT DATABASE()'
+                )
+        );
+    }
+
+    public function testTemplatePdfAfficheIdentiteEtValidationDuMedecinPrescripteur(): void
+    {
+        $donnees = $this->dataFactory->creer(
+            autoriserSecondMedecin: true
+        );
+
+        $ordonnance =
+            $donnees['ordonnance'];
+
+        $prescription =
+            $donnees['prescription'];
+
+        $medecinPrescripteur =
+            $donnees['medecinPrescripteur'];
+
+        $secondMedecin =
+            $donnees['secondMedecin'];
+
+        $dateGeneration = new \DateTimeImmutable(
+            '2026-12-10 15:30:45',
+            new \DateTimeZone(
+                'Europe/Paris'
+            )
+        );
+
+        $twig = static::getContainer()->get(
+            Environment::class
+        );
+
+        self::assertInstanceOf(
+            Environment::class,
+            $twig
+        );
+
+        /*
+         * Le template est contrôlé avant sa conversion
+         * binaire par Dompdf. Cela permet de vérifier
+         * précisément les informations professionnelles
+         * transmises au document.
+         */
+        $html = $twig->render(
+            'pdf/ordonnance.html.twig',
+            [
+                'ordonnance' => $ordonnance,
+                'prescription' => $prescription,
+                'qrCodeDataUri' => null,
+                'dateGeneration' => $dateGeneration,
+            ]
+        );
+
+        /*
+         * Le document doit identifier le médecin ayant
+         * réellement créé l’ordonnance.
+         */
+        self::assertStringContainsString(
+            $medecinPrescripteur->getNomComplet(),
+            $html
+        );
+
+        self::assertStringContainsString(
+            (string) $medecinPrescripteur
+                ->getSpecialite(),
+            $html
+        );
+
+        self::assertStringContainsString(
+            (string) $medecinPrescripteur
+                ->getNumeroOrdre(),
+            $html
+        );
+
+        self::assertStringContainsString(
+            (string) $medecinPrescripteur
+                ->getTelephone(),
+            $html
+        );
+
+        /*
+         * La validation doit afficher la date transmise
+         * au template et la mention OrdonnLink attendue.
+         */
+        self::assertStringContainsString(
+            '10/12/2026 à 15:30:45',
+            $html
+        );
+
+        self::assertStringContainsString(
+            'Signé électroniquement par OrdonnLink',
+            $html
+        );
+
+        self::assertStringContainsString(
+            'Validation du médecin prescripteur',
+            $html
+        );
+
+        self::assertStringContainsString(
+            'ne constitue pas une signature électronique qualifiée',
+            $html
+        );
+
+        /*
+         * Les informations professionnelles d’un autre
+         * médecin ne doivent pas apparaître dans le PDF.
+         */
+        self::assertStringNotContainsString(
+            (string) $secondMedecin
+                ->getNumeroOrdre(),
+            $html
+        );
+
+        self::assertStringNotContainsString(
+            $secondMedecin->getNomComplet(),
+            $html
+        );
+
+        /*
+         * Les données médicales attendues restent présentes
+         * dans le document destiné aux utilisateurs autorisés.
+         */
+        self::assertStringContainsString(
+            (string) $ordonnance->getDiagnostic(),
+            $html
+        );
+
+        self::assertStringContainsString(
+            (string) $prescription
+                ->getNomMedicament(),
+            $html
+        );
+
         self::assertSame(
             'ordonnlink_test',
             (string) $this->entityManager

@@ -37,6 +37,15 @@ final class OrdonnancePdfGenerator
         );
 
         /*
+         * La date de génération est calculée une seule fois.
+         * Elle est ensuite transmise au template PDF afin
+         * d’éviter plusieurs valeurs différentes dans
+         * le même document.
+         */
+        $dateGeneration =
+            new \DateTimeImmutable();
+
+        /*
          * Le QR Code est converti en URI Base64 afin que
          * Dompdf puisse l’intégrer sans accès distant.
          */
@@ -50,16 +59,41 @@ final class OrdonnancePdfGenerator
                 'ordonnance' => $ordonnance,
                 'prescription' => $prescription,
                 'qrCodeDataUri' => $qrCodeDataUri,
+                'dateGeneration' => $dateGeneration,
             ]
         );
 
         $options = new Options();
-        $options->set('defaultFont', 'DejaVu Sans');
-        $options->set('isRemoteEnabled', false);
 
-        $dompdf = new Dompdf($options);
-        $dompdf->loadHtml($html, 'UTF-8');
-        $dompdf->setPaper('A4', 'portrait');
+        $options->set(
+            'defaultFont',
+            'DejaVu Sans'
+        );
+
+        /*
+         * Les ressources distantes restent désactivées.
+         * Toutes les images intégrées au PDF doivent être
+         * disponibles localement ou encodées en Base64.
+         */
+        $options->set(
+            'isRemoteEnabled',
+            false
+        );
+
+        $dompdf = new Dompdf(
+            $options
+        );
+
+        $dompdf->loadHtml(
+            $html,
+            'UTF-8'
+        );
+
+        $dompdf->setPaper(
+            'A4',
+            'portrait'
+        );
+
         $dompdf->render();
 
         $cheminAbsolu = $this->construireCheminAbsolu(
@@ -93,7 +127,9 @@ final class OrdonnancePdfGenerator
          * /uploads/ordonnances/ordonnance-xxx.pdf
          */
         $nomFichierSecurise = $this->securiserNomFichier(
-            basename($fichierPdf)
+            basename(
+                $fichierPdf
+            )
         );
 
         return $this->construireCheminAbsolu(
@@ -101,21 +137,27 @@ final class OrdonnancePdfGenerator
         );
     }
 
-    public function existe(string $fichierPdf): bool
-    {
+    public function existe(
+        string $fichierPdf
+    ): bool {
         return is_file(
-            $this->obtenirCheminAbsolu($fichierPdf)
+            $this->obtenirCheminAbsolu(
+                $fichierPdf
+            )
         );
     }
 
-    public function supprimer(string $fichierPdf): void
-    {
+    public function supprimer(
+        string $fichierPdf
+    ): void {
         $cheminAbsolu = $this->obtenirCheminAbsolu(
             $fichierPdf
         );
 
         if (is_file($cheminAbsolu)) {
-            unlink($cheminAbsolu);
+            unlink(
+                $cheminAbsolu
+            );
         }
     }
 
@@ -171,7 +213,9 @@ final class OrdonnancePdfGenerator
 
         return sprintf(
             'data:image/png;base64,%s',
-            base64_encode($contenuQr)
+            base64_encode(
+                $contenuQr
+            )
         );
     }
 
@@ -179,7 +223,9 @@ final class OrdonnancePdfGenerator
         string $nomFichier
     ): string {
         $nomFichierSecurise = basename(
-            trim($nomFichier)
+            trim(
+                $nomFichier
+            )
         );
 
         if ($nomFichierSecurise === '') {
@@ -188,10 +234,14 @@ final class OrdonnancePdfGenerator
             );
         }
 
-        if (!str_ends_with(
-            strtolower($nomFichierSecurise),
-            '.pdf'
-        )) {
+        if (
+            !str_ends_with(
+                strtolower(
+                    $nomFichierSecurise
+                ),
+                '.pdf'
+            )
+        ) {
             $nomFichierSecurise .= '.pdf';
         }
 
@@ -231,7 +281,9 @@ final class OrdonnancePdfGenerator
 
         if (
             !$creationReussie
-            && !is_dir($this->repertoirePdfPrive)
+            && !is_dir(
+                $this->repertoirePdfPrive
+            )
         ) {
             throw new \RuntimeException(
                 'Impossible de créer le répertoire privé des PDF.'

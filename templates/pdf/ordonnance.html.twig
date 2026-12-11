@@ -4,43 +4,93 @@
     <meta charset="UTF-8" />
 
     <style>
+      @page {
+        margin: 32px;
+      }
+
       body {
         font-family: 'DejaVu Sans', sans-serif;
         font-size: 12px;
-        color: #222;
+        line-height: 1.45;
+        color: #222222;
       }
-      
+
       h1 {
-        text-align: center;
         margin-bottom: 30px;
+        text-align: center;
       }
-      
+
       h2 {
         margin-top: 24px;
-        border-bottom: 1px solid #777;
         padding-bottom: 5px;
+        border-bottom: 1px solid #777777;
       }
-      
+
       table {
         width: 100%;
-        border-collapse: collapse;
         margin-top: 12px;
+        border-collapse: collapse;
       }
-      
+
       th,
       td {
-        border: 1px solid #999;
         padding: 8px;
+        border: 1px solid #999999;
         text-align: left;
+        vertical-align: top;
       }
-      
+
+      th {
+        background: #f0f3f5;
+      }
+
       .informations {
         margin-bottom: 10px;
       }
+
+      .signature {
+        margin-top: 30px;
+        padding: 18px;
+
+        border: 1px solid #9bc9ad;
+        border-radius: 6px;
+
+        background: #edf8f1;
+
+        page-break-inside: avoid;
+      }
+
+      .signature__title {
+        margin-top: 0;
+        margin-bottom: 14px;
+
+        border-bottom: 0;
+
+        color: #24744d;
+      }
+
+      .signature__mention {
+        margin-top: 16px;
+        margin-bottom: 8px;
+
+        font-size: 13px;
+        font-weight: bold;
+        color: #24744d;
+      }
+
+      .signature__notice {
+        margin-bottom: 0;
+
+        color: #555555;
+        font-size: 9px;
+      }
+
       .verification {
         margin-top: 30px;
         padding-top: 15px;
-        border-top: 1px solid #777;
+
+        border-top: 1px solid #777777;
+
         text-align: center;
         page-break-inside: avoid;
       }
@@ -53,14 +103,17 @@
 
       .verification__reference {
         margin-top: 8px;
+
         font-family: monospace;
         font-size: 9px;
+
         overflow-wrap: anywhere;
       }
 
       .verification__notice {
         margin-top: 8px;
-        color: #555;
+
+        color: #555555;
         font-size: 10px;
       }
     </style>
@@ -73,8 +126,7 @@
 
     <div class="informations">
       <strong>Nom :</strong>
-      {{ ordonnance.medecin.prenom }}
-      {{ ordonnance.medecin.nom }}
+      {{ ordonnance.medecin.nomComplet }}
     </div>
 
     <div class="informations">
@@ -85,6 +137,11 @@
     <div class="informations">
       <strong>Numéro d’ordre :</strong>
       {{ ordonnance.medecin.numeroOrdre }}
+    </div>
+
+    <div class="informations">
+      <strong>Téléphone professionnel :</strong>
+      {{ ordonnance.medecin.telephone }}
     </div>
 
     <h2>Patient</h2>
@@ -123,9 +180,13 @@
       <thead>
         <tr>
           <th>Médicament</th>
+
           <th>Dosage</th>
+
           <th>Posologie</th>
+
           <th>Durée</th>
+
           <th>Quantité</th>
         </tr>
       </thead>
@@ -133,9 +194,13 @@
       <tbody>
         <tr>
           <td>{{ prescription.nomMedicament }}</td>
+
           <td>{{ prescription.dosage }}</td>
+
           <td>{{ prescription.posologie }}</td>
+
           <td>{{ prescription.dureeTraitement }}</td>
+
           <td>{{ prescription.quantite }}</td>
         </tr>
       </tbody>
@@ -145,28 +210,53 @@
       <strong>Instructions :</strong>
       {{ prescription.instruction }}
     </p>
+
+    <section class="signature">
+      <h2 class="signature__title">Validation du médecin prescripteur</h2>
+
+      <div class="informations">
+        <strong>Médecin :</strong>
+        {{ ordonnance.medecin.nomComplet }}
+      </div>
+
+      <div class="informations">
+        <strong>Spécialité :</strong>
+        {{ ordonnance.medecin.specialite }}
+      </div>
+
+      <div class="informations">
+        <strong>Numéro d’ordre :</strong>
+        {{ ordonnance.medecin.numeroOrdre }}
+      </div>
+
+      <div class="informations">
+        <strong>Date et heure de génération :</strong>
+        {{ dateGeneration|date('d/m/Y à H:i:s') }}
+      </div>
+
+      <p class="signature__mention">Signé électroniquement par OrdonnLink</p>
+
+      <p class="signature__notice">Cette mention identifie le médecin prescripteur associé à l’ordonnance dans OrdonnLink. Elle ne constitue pas une signature électronique qualifiée ni une certification juridique indépendante.</p>
+    </section>
+
     <section class="verification">
       <h2>Vérification de l’ordonnance</h2>
 
       {% if qrCodeDataUri %}
-        <img
-          class="verification__qr"
-          src="{{ qrCodeDataUri }}"
-          alt="QR Code de vérification de l’ordonnance"
-        />
+        <img class="verification__qr" src="{{ qrCodeDataUri }}" alt="QR Code de vérification de l’ordonnance" />
       {% else %}
         <p>Image du QR Code indisponible.</p>
       {% endif %}
 
       <p class="verification__reference">
-        <strong>Référence de vérification :</strong><br />
+        <strong>Référence de vérification :</strong>
+
+        <br />
+
         {{ ordonnance.qrCode }}
       </p>
 
-      <p class="verification__notice">
-        Ce QR Code permet au pharmacien autorisé de retrouver
-        l’ordonnance et de vérifier son statut dans OrdonnLink.
-      </p>
+      <p class="verification__notice">Ce QR Code permet au pharmacien autorisé de retrouver l’ordonnance et de vérifier son statut dans OrdonnLink.</p>
     </section>
   </body>
 </html>
