@@ -12,7 +12,7 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 final class SecurityControllerTest extends WebTestCase
 {
     private const MOT_DE_PASSE_CLAIR =
-        'MotDePasse-Test-123!';
+    'MotDePasse-Test-123!';
 
     private KernelBrowser $client;
 
@@ -315,7 +315,7 @@ final class SecurityControllerTest extends WebTestCase
                 SQL,
                 [
                     'utilisateur' =>
-                        $utilisateur->getIdUtilisateur(),
+                    $utilisateur->getIdUtilisateur(),
                 ]
             );
 
@@ -399,53 +399,50 @@ final class SecurityControllerTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
 
-   $champCsrf = $crawler->filter(
-    'input[name="_csrf_token"]'
-);
+        $champCsrf = $crawler->filter(
+            'input[name="_csrf_token"]'
+        );
 
-self::assertCount(
-    1,
-    $champCsrf
-);
+        self::assertCount(
+            1,
+            $champCsrf
+        );
 
-self::assertNotSame(
-    '',
-    (string) $champCsrf->attr('value')
-);
+        self::assertNotSame(
+            '',
+            (string) $champCsrf->attr('value')
+        );
 
-/*
- * Une requête POST directe est envoyée avec :
- *
- * - un faux jeton CSRF ;
- * - une origine différente de l’application ;
- * - un contexte explicitement intersite.
- *
- * Le contrôle porte ainsi sur la protection CSRF
- * sans état réellement configurée pour "authenticate".
- */
-$this->client->request(
-    'POST',
-    '/login',
-    [
-        '_username' => $email,
-        '_password' => self::MOT_DE_PASSE_CLAIR,
-        '_csrf_token' =>
-            'jeton-csrf-authentification-invalide',
-    ],
-    [],
-    [
-        'HTTP_ORIGIN' =>
-            'https://site-externe.example',
-        'HTTP_REFERER' =>
-            'https://site-externe.example/formulaire',
-        'HTTP_SEC_FETCH_SITE' =>
-            'cross-site',
-    ]
-);
         /*
-         * Symfony doit refuser l’authentification et revenir
-         * vers la page de connexion.
+         * Une requête POST directe est envoyée avec :
+         *
+         * - un faux jeton CSRF ;
+         * - une origine différente de l’application ;
+         * - un contexte explicitement intersite.
+         *
+         * Le contrôle porte ainsi sur la protection CSRF
+         * sans état configurée pour "authenticate".
          */
+        $this->client->request(
+            'POST',
+            '/login',
+            [
+                '_username' => $email,
+                '_password' => self::MOT_DE_PASSE_CLAIR,
+                '_csrf_token' =>
+                'jeton-csrf-authentification-invalide',
+            ],
+            [],
+            [
+                'HTTP_ORIGIN' =>
+                'https://site-externe.example',
+                'HTTP_REFERER' =>
+                'https://site-externe.example/formulaire',
+                'HTTP_SEC_FETCH_SITE' =>
+                'cross-site',
+            ]
+        );
+
         self::assertResponseRedirects(
             '/login'
         );
@@ -458,9 +455,6 @@ $this->client->request(
             '.alert.alert-danger'
         );
 
-        /*
-         * L’adresse saisie doit rester affichée.
-         */
         self::assertSelectorExists(
             sprintf(
                 'input[name="_username"][value="%s"]',
@@ -468,9 +462,6 @@ $this->client->request(
             )
         );
 
-        /*
-         * Aucun utilisateur ne doit être authentifié.
-         */
         $token = static::getContainer()
             ->get('security.token_storage')
             ->getToken();
@@ -479,10 +470,6 @@ $this->client->request(
             $token
         );
 
-        /*
-         * Le refus ne doit modifier ni l’état ni le mot
-         * de passe enregistré du compte.
-         */
         $utilisateurApres = $connection->fetchAssociative(
             <<<'SQL'
                 SELECT
@@ -524,330 +511,491 @@ $this->client->request(
             )
         );
     }
-public function testConnexionEstRefuseeAvecMotDePasseIncorrect(): void
-{
-    $utilisateur = $this->creerUtilisateur(
-        actif: true,
-        role: 'ROLE_PATIENT'
-    );
 
-    $idUtilisateur =
-        $utilisateur->getIdUtilisateur();
+    public function testConnexionEstRefuseeAvecMotDePasseIncorrect(): void
+    {
+        $utilisateur = $this->creerUtilisateur(
+            actif: true,
+            role: 'ROLE_PATIENT'
+        );
 
-    $email = $utilisateur->getEmail();
+        $idUtilisateur =
+            $utilisateur->getIdUtilisateur();
 
-    if (
-        $idUtilisateur === null
-        || $email === null
-    ) {
-        self::fail(
-            'L’utilisateur de test doit être enregistré.'
+        $email = $utilisateur->getEmail();
+
+        if (
+            $idUtilisateur === null
+            || $email === null
+        ) {
+            self::fail(
+                'L’utilisateur de test doit être enregistré.'
+            );
+        }
+
+        $connection = $this->entityManager
+            ->getConnection();
+
+        /*
+         * Le compte est actif et le mot de passe de référence
+         * est valide avant la tentative de connexion.
+         */
+        self::assertTrue(
+            $utilisateur->isActif()
+        );
+
+        self::assertTrue(
+            $this->passwordHasher->isPasswordValid(
+                $utilisateur,
+                self::MOT_DE_PASSE_CLAIR
+            )
+        );
+
+        $motDePasseAvant = (string) $connection->fetchOne(
+            <<<'SQL'
+                SELECT motDePasse
+                FROM utilisateur
+                WHERE idUtilisateur = :utilisateur
+            SQL,
+            [
+                'utilisateur' => $idUtilisateur,
+            ]
+        );
+
+        self::assertNotSame(
+            '',
+            $motDePasseAvant
+        );
+
+        /*
+         * Ouverture du véritable formulaire afin d’utiliser
+         * son jeton CSRF valide.
+         */
+        $crawler = $this->client->request(
+            'GET',
+            '/login'
+        );
+
+        self::assertResponseIsSuccessful();
+
+        $formulaire = $crawler
+            ->selectButton('Sign in')
+            ->form([
+                '_username' => $email,
+                '_password' =>
+                'MotDePasse-Volontairement-Incorrect!',
+            ]);
+
+        self::assertNotSame(
+            '',
+            (string) $formulaire['_csrf_token']
+                ->getValue()
+        );
+
+        /*
+         * Seul le mot de passe est incorrect.
+         */
+        $this->client->submit(
+            $formulaire
+        );
+
+        self::assertResponseRedirects(
+            '/login'
+        );
+
+        $this->client->followRedirect();
+
+        self::assertResponseIsSuccessful();
+
+        self::assertSelectorExists(
+            '.alert.alert-danger'
+        );
+
+        self::assertSelectorExists(
+            sprintf(
+                'input[name="_username"][value="%s"]',
+                $email
+            )
+        );
+
+        $token = static::getContainer()
+            ->get('security.token_storage')
+            ->getToken();
+
+        self::assertNull(
+            $token
+        );
+
+        $utilisateurApres = $connection->fetchAssociative(
+            <<<'SQL'
+                SELECT
+                    email,
+                    motDePasse,
+                    actif
+                FROM utilisateur
+                WHERE idUtilisateur = :utilisateur
+                LIMIT 1
+            SQL,
+            [
+                'utilisateur' => $idUtilisateur,
+            ]
+        );
+
+        self::assertIsArray(
+            $utilisateurApres
+        );
+
+        self::assertSame(
+            $email,
+            (string) $utilisateurApres['email']
+        );
+
+        self::assertSame(
+            $motDePasseAvant,
+            (string) $utilisateurApres['motDePasse']
+        );
+
+        self::assertSame(
+            1,
+            (int) $utilisateurApres['actif']
+        );
+
+        self::assertTrue(
+            $this->passwordHasher->isPasswordValid(
+                $utilisateur,
+                self::MOT_DE_PASSE_CLAIR
+            )
+        );
+
+        self::assertFalse(
+            $this->passwordHasher->isPasswordValid(
+                $utilisateur,
+                'MotDePasse-Volontairement-Incorrect!'
+            )
+        );
+
+        self::assertSame(
+            'ordonnlink_test',
+            (string) $connection->fetchOne(
+                'SELECT DATABASE()'
+            )
         );
     }
 
-    $connection = $this->entityManager
-        ->getConnection();
+    public function testConnexionEstRefuseeAvecEmailInconnu(): void
+    {
+        $connection = $this->entityManager
+            ->getConnection();
 
-    /*
-     * Le compte est actif et le mot de passe de référence
-     * est valide avant la tentative de connexion.
-     */
-    self::assertTrue(
-        $utilisateur->isActif()
-    );
+        $emailInconnu = sprintf(
+            'inconnu.%s@ordonnlink.test',
+            bin2hex(
+                random_bytes(6)
+            )
+        );
 
-    self::assertTrue(
-        $this->passwordHasher->isPasswordValid(
-            $utilisateur,
-            self::MOT_DE_PASSE_CLAIR
-        )
-    );
+        /*
+         * L’adresse utilisée pour la tentative ne doit
+         * correspondre à aucun compte existant.
+         */
+        self::assertSame(
+            0,
+            (int) $connection->fetchOne(
+                <<<'SQL'
+                    SELECT COUNT(*)
+                    FROM utilisateur
+                    WHERE email = :email
+                SQL,
+                [
+                    'email' => $emailInconnu,
+                ]
+            )
+        );
 
-    $motDePasseAvant = (string) $connection->fetchOne(
-        <<<'SQL'
-            SELECT motDePasse
-            FROM utilisateur
-            WHERE idUtilisateur = :utilisateur
-        SQL,
-        [
-            'utilisateur' => $idUtilisateur,
-        ]
-    );
-
-    self::assertNotSame(
-        '',
-        $motDePasseAvant
-    );
-
-    /*
-     * Ouverture du véritable formulaire afin d’utiliser
-     * son jeton CSRF valide.
-     */
-    $crawler = $this->client->request(
-        'GET',
-        '/login'
-    );
-
-    self::assertResponseIsSuccessful();
-
-    $formulaire = $crawler
-        ->selectButton('Sign in')
-        ->form([
-            '_username' => $email,
-            '_password' =>
-                'MotDePasse-Volontairement-Incorrect!',
-        ]);
-
-    self::assertNotSame(
-        '',
-        (string) $formulaire['_csrf_token']
-            ->getValue()
-    );
-
-    /*
-     * Seul le mot de passe est incorrect.
-     */
-    $this->client->submit(
-        $formulaire
-    );
-
-    self::assertResponseRedirects(
-        '/login'
-    );
-
-    $this->client->followRedirect();
-
-    self::assertResponseIsSuccessful();
-
-    /*
-     * Aucun texte exact n’est imposé, car l’application
-     * utilise actuellement le message Symfony par défaut.
-     */
-    self::assertSelectorExists(
-        '.alert.alert-danger'
-    );
-
-    /*
-     * L’adresse saisie doit rester affichée après l’échec.
-     */
-    self::assertSelectorExists(
-        sprintf(
-            'input[name="_username"][value="%s"]',
-            $email
-        )
-    );
-
-    /*
-     * Aucun utilisateur ne doit être authentifié.
-     */
-    $token = static::getContainer()
-        ->get('security.token_storage')
-        ->getToken();
-
-    self::assertNull(
-        $token
-    );
-
-    /*
-     * La tentative refusée ne doit modifier aucune donnée
-     * du compte utilisateur.
-     */
-    $utilisateurApres = $connection->fetchAssociative(
-        <<<'SQL'
-            SELECT
-                email,
-                motDePasse,
-                actif
-            FROM utilisateur
-            WHERE idUtilisateur = :utilisateur
-            LIMIT 1
-        SQL,
-        [
-            'utilisateur' => $idUtilisateur,
-        ]
-    );
-
-    self::assertIsArray(
-        $utilisateurApres
-    );
-
-    self::assertSame(
-        $email,
-        (string) $utilisateurApres['email']
-    );
-
-    self::assertSame(
-        $motDePasseAvant,
-        (string) $utilisateurApres['motDePasse']
-    );
-
-    self::assertSame(
-        1,
-        (int) $utilisateurApres['actif']
-    );
-
-    /*
-     * Le mot de passe correct doit toujours correspondre
-     * au hash enregistré après la tentative refusée.
-     */
-    self::assertTrue(
-        $this->passwordHasher->isPasswordValid(
-            $utilisateur,
-            self::MOT_DE_PASSE_CLAIR
-        )
-    );
-
-    self::assertFalse(
-        $this->passwordHasher->isPasswordValid(
-            $utilisateur,
-            'MotDePasse-Volontairement-Incorrect!'
-        )
-    );
-
-    self::assertSame(
-        'ordonnlink_test',
-        (string) $connection->fetchOne(
-            'SELECT DATABASE()'
-        )
-    );
-}
-public function testConnexionEstRefuseeAvecEmailInconnu(): void
-{
-    $connection = $this->entityManager
-        ->getConnection();
-
-    $emailInconnu = sprintf(
-        'inconnu.%s@ordonnlink.test',
-        bin2hex(
-            random_bytes(6)
-        )
-    );
-
-    /*
-     * L’adresse utilisée pour la tentative ne doit
-     * correspondre à aucun compte existant.
-     */
-    self::assertSame(
-        0,
-        (int) $connection->fetchOne(
-            <<<'SQL'
-                SELECT COUNT(*)
-                FROM utilisateur
-                WHERE email = :email
-            SQL,
-            [
-                'email' => $emailInconnu,
-            ]
-        )
-    );
-
-    $nombreUtilisateursAvant = (int) $connection->fetchOne(
-        'SELECT COUNT(*) FROM utilisateur'
-    );
-
-    /*
-     * Ouverture du véritable formulaire afin d’utiliser
-     * son jeton CSRF valide.
-     */
-    $crawler = $this->client->request(
-        'GET',
-        '/login'
-    );
-
-    self::assertResponseIsSuccessful();
-
-    $formulaire = $crawler
-        ->selectButton('Sign in')
-        ->form([
-            '_username' => $emailInconnu,
-            '_password' =>
-                'MotDePasse-Compte-Inexistant-123!',
-        ]);
-
-    self::assertNotSame(
-        '',
-        (string) $formulaire['_csrf_token']
-            ->getValue()
-    );
-
-    $this->client->submit(
-        $formulaire
-    );
-
-    /*
-     * Symfony doit refuser la connexion et revenir
-     * vers le formulaire.
-     */
-    self::assertResponseRedirects(
-        '/login'
-    );
-
-    $this->client->followRedirect();
-
-    self::assertResponseIsSuccessful();
-
-    /*
-     * Aucun texte exact n’est imposé afin de conserver
-     * un comportement générique et de ne pas dépendre
-     * du message Symfony traduit.
-     */
-    self::assertSelectorExists(
-        '.alert.alert-danger'
-    );
-
-    /*
-     * Le dernier identifiant saisi reste affiché,
-     * sans qu’un compte soit créé.
-     */
-    self::assertSelectorExists(
-        sprintf(
-            'input[name="_username"][value="%s"]',
-            $emailInconnu
-        )
-    );
-
-    /*
-     * Aucun utilisateur ne doit être authentifié.
-     */
-    $token = static::getContainer()
-        ->get('security.token_storage')
-        ->getToken();
-
-    self::assertNull(
-        $token
-    );
-
-    /*
-     * La tentative ne doit créer aucun compte.
-     */
-    self::assertSame(
-        $nombreUtilisateursAvant,
-        (int) $connection->fetchOne(
+        $nombreUtilisateursAvant = (int) $connection->fetchOne(
             'SELECT COUNT(*) FROM utilisateur'
-        )
-    );
+        );
 
-    self::assertSame(
-        0,
-        (int) $connection->fetchOne(
+        /*
+         * Ouverture du véritable formulaire afin d’utiliser
+         * son jeton CSRF valide.
+         */
+        $crawler = $this->client->request(
+            'GET',
+            '/login'
+        );
+
+        self::assertResponseIsSuccessful();
+
+        $formulaire = $crawler
+            ->selectButton('Sign in')
+            ->form([
+                '_username' => $emailInconnu,
+                '_password' =>
+                'MotDePasse-Compte-Inexistant-123!',
+            ]);
+
+        self::assertNotSame(
+            '',
+            (string) $formulaire['_csrf_token']
+                ->getValue()
+        );
+
+        $this->client->submit(
+            $formulaire
+        );
+
+        self::assertResponseRedirects(
+            '/login'
+        );
+
+        $this->client->followRedirect();
+
+        self::assertResponseIsSuccessful();
+
+        self::assertSelectorExists(
+            '.alert.alert-danger'
+        );
+
+        self::assertSelectorExists(
+            sprintf(
+                'input[name="_username"][value="%s"]',
+                $emailInconnu
+            )
+        );
+
+        $token = static::getContainer()
+            ->get('security.token_storage')
+            ->getToken();
+
+        self::assertNull(
+            $token
+        );
+
+        /*
+         * La tentative ne doit créer aucun compte.
+         */
+        self::assertSame(
+            $nombreUtilisateursAvant,
+            (int) $connection->fetchOne(
+                'SELECT COUNT(*) FROM utilisateur'
+            )
+        );
+
+        self::assertSame(
+            0,
+            (int) $connection->fetchOne(
+                <<<'SQL'
+                    SELECT COUNT(*)
+                    FROM utilisateur
+                    WHERE email = :email
+                SQL,
+                [
+                    'email' => $emailInconnu,
+                ]
+            )
+        );
+
+        self::assertSame(
+            'ordonnlink_test',
+            (string) $connection->fetchOne(
+                'SELECT DATABASE()'
+            )
+        );
+    }
+
+    public function testUtilisateurConnectePeutSeDeconnecter(): void
+    {
+        $utilisateur = $this->creerUtilisateur(
+            actif: true,
+            role: 'ROLE_PATIENT'
+        );
+
+        $idUtilisateur =
+            $utilisateur->getIdUtilisateur();
+
+        $email = $utilisateur->getEmail();
+
+        if (
+            $idUtilisateur === null
+            || $email === null
+        ) {
+            self::fail(
+                'L’utilisateur de test doit être enregistré.'
+            );
+        }
+
+        $connection = $this->entityManager
+            ->getConnection();
+
+        $utilisateurAvant = $connection->fetchAssociative(
             <<<'SQL'
-                SELECT COUNT(*)
+                SELECT
+                    email,
+                    motDePasse,
+                    actif
                 FROM utilisateur
-                WHERE email = :email
+                WHERE idUtilisateur = :utilisateur
+                LIMIT 1
             SQL,
             [
-                'email' => $emailInconnu,
+                'utilisateur' => $idUtilisateur,
             ]
-        )
-    );
+        );
 
-    self::assertSame(
-        'ordonnlink_test',
-        (string) $connection->fetchOne(
-            'SELECT DATABASE()'
-        )
-    );
-}
+        self::assertIsArray(
+            $utilisateurAvant
+        );
+
+        /*
+         * Connexion réelle avec le formulaire et son
+         * véritable jeton CSRF.
+         */
+        $crawler = $this->client->request(
+            'GET',
+            '/login'
+        );
+
+        self::assertResponseIsSuccessful();
+
+        $formulaire = $crawler
+            ->selectButton('Sign in')
+            ->form([
+                '_username' => $email,
+                '_password' => self::MOT_DE_PASSE_CLAIR,
+            ]);
+
+        self::assertNotSame(
+            '',
+            (string) $formulaire['_csrf_token']
+                ->getValue()
+        );
+
+        $this->client->submit(
+            $formulaire
+        );
+
+        self::assertResponseRedirects(
+            '/apres-connexion'
+        );
+
+        /*
+         * La première redirection exécute le contrôleur
+         * chargé de choisir le dashboard métier.
+         */
+        $this->client->followRedirect();
+
+        self::assertResponseRedirects(
+            '/patient/dashboard'
+        );
+
+        /*
+         * Ne pas suivre cette seconde redirection.
+         *
+         * Ce test crée seulement un compte Utilisateur avec
+         * ROLE_PATIENT, sans créer de profil Patient associé.
+         * L’authentification est néanmoins déjà terminée.
+         */
+        $tokenAvant = static::getContainer()
+            ->get('security.token_storage')
+            ->getToken();
+
+        self::assertNotNull(
+            $tokenAvant
+        );
+
+        self::assertSame(
+            $email,
+            $tokenAvant->getUserIdentifier()
+        );
+
+        /*
+         * La déconnexion est interceptée par le pare-feu.
+         */
+        $this->client->request(
+            'GET',
+            '/logout'
+        );
+
+        self::assertResponseRedirects(
+            '/login'
+        );
+
+        /*
+         * Le jeton de sécurité doit être supprimé
+         * immédiatement après la déconnexion.
+         */
+        $tokenApres = static::getContainer()
+            ->get('security.token_storage')
+            ->getToken();
+
+        self::assertNull(
+            $tokenApres
+        );
+
+        $this->client->followRedirect();
+
+        self::assertResponseIsSuccessful();
+
+        self::assertSelectorTextContains(
+            'h1',
+            'Please sign in'
+        );
+
+        /*
+         * Après déconnexion, l’espace patient ne doit plus
+         * être directement accessible.
+         */
+        $this->client->request(
+            'GET',
+            '/patient/dashboard'
+        );
+
+        self::assertResponseRedirects(
+            '/login'
+        );
+
+        /*
+         * La déconnexion ne doit modifier aucune donnée
+         * du compte utilisateur.
+         */
+        $utilisateurApres = $connection->fetchAssociative(
+            <<<'SQL'
+                SELECT
+                    email,
+                    motDePasse,
+                    actif
+                FROM utilisateur
+                WHERE idUtilisateur = :utilisateur
+                LIMIT 1
+            SQL,
+            [
+                'utilisateur' => $idUtilisateur,
+            ]
+        );
+
+        self::assertIsArray(
+            $utilisateurApres
+        );
+
+        self::assertSame(
+            $utilisateurAvant,
+            $utilisateurApres
+        );
+
+        self::assertSame(
+            1,
+            (int) $utilisateurApres['actif']
+        );
+
+        self::assertSame(
+            'ordonnlink_test',
+            (string) $connection->fetchOne(
+                'SELECT DATABASE()'
+            )
+        );
+    }
+
     private function creerUtilisateur(
         bool $actif,
         string $role
