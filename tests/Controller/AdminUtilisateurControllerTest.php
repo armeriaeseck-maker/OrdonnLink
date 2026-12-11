@@ -522,4 +522,226 @@ public function testAdministrateurDesactivePuisReactiveUtilisateur(): void
         )
     );
 }
+public function testAdministrateurNePeutPasBasculerEtatAvecJetonCsrfInvalide(): void
+{
+    $suffixe = bin2hex(
+        random_bytes(6)
+    );
+
+    $administrateur = (new Utilisateur())
+        ->setEmail(
+            sprintf(
+                'administrateur.csrf.%s@ordonnlink.test',
+                $suffixe
+            )
+        )
+        ->setRoles([
+            'ROLE_ADMIN',
+        ])
+        ->setPassword(
+            'hash-test-administrateur'
+        )
+        ->setActif(true);
+
+    $utilisateurCible = (new Utilisateur())
+        ->setEmail(
+            sprintf(
+                'utilisateur.csrf.%s@ordonnlink.test',
+                $suffixe
+            )
+        )
+        ->setRoles([
+            'ROLE_PATIENT',
+        ])
+        ->setPassword(
+            'hash-test-utilisateur-cible'
+        )
+        ->setActif(true);
+
+    $this->entityManager->persist(
+        $administrateur
+    );
+
+    $this->entityManager->persist(
+        $utilisateurCible
+    );
+
+    $this->entityManager->flush();
+
+    $idAdministrateur =
+        $administrateur->getIdUtilisateur();
+
+    $idUtilisateurCible =
+        $utilisateurCible->getIdUtilisateur();
+
+    if (
+        $idAdministrateur === null
+        || $idUtilisateurCible === null
+    ) {
+        self::fail(
+            'Les utilisateurs de test doivent être enregistrés.'
+        );
+    }
+
+    $connection = $this->entityManager
+        ->getConnection();
+
+    $nombreUtilisateursAvant = (int) $connection->fetchOne(
+        'SELECT COUNT(*) FROM utilisateur'
+    );
+
+    $etatCibleAvant = (int) $connection->fetchOne(
+        <<<'SQL'
+            SELECT actif
+            FROM utilisateur
+            WHERE idUtilisateur = :utilisateur
+        SQL,
+        [
+            'utilisateur' => $idUtilisateurCible,
+        ]
+    );
+
+    self::assertSame(
+        1,
+        $etatCibleAvant
+    );
+
+    $this->client->loginUser(
+        $administrateur,
+        'main'
+    );
+
+    /*
+     * Initialise une véritable session HTTP
+     * pour le compte administrateur.
+     */
+    $this->client->request(
+        'GET',
+        '/admin/utilisateurs'
+    );
+
+    self::assertResponseIsSuccessful();
+
+    /*
+     * La bascule est envoyée volontairement
+     * avec un jeton CSRF incorrect.
+     */
+    $this->client->request(
+        'POST',
+        sprintf(
+            '/admin/utilisateurs/%d/basculer-etat',
+            $idUtilisateurCible
+        ),
+        [
+            '_token' => 'jeton-csrf-invalide',
+        ]
+    );
+
+    self::assertResponseStatusCodeSame(
+        403
+    );
+
+    /*
+     * Le compte cible doit rester actif.
+     */
+    $etatCibleApres = (int) $connection->fetchOne(
+        <<<'SQL'
+            SELECT actif
+            FROM utilisateur
+            WHERE idUtilisateur = :utilisateur
+        SQL,
+        [
+            'utilisateur' => $idUtilisateurCible,
+        ]
+    );
+
+    self::assertSame(
+        $etatCibleAvant,
+        $etatCibleApres
+    );
+
+    self::assertSame(
+        1,
+        $etatCibleApres
+    );
+
+    /*
+     * Le compte administrateur doit également
+     * rester actif.
+     */
+    $etatAdministrateur = (int) $connection->fetchOne(
+        <<<'SQL'
+            SELECT actif
+            FROM utilisateur
+            WHERE idUtilisateur = :administrateur
+        SQL,
+        [
+            'administrateur' => $idAdministrateur,
+        ]
+    );
+
+    self::assertSame(
+        1,
+        $etatAdministrateur
+    );
+
+    /*
+     * La tentative refusée ne doit créer
+     * ni supprimer aucun utilisateur.
+     */
+    $nombreUtilisateursApres = (int) $connection->fetchOne(
+        'SELECT COUNT(*) FROM utilisateur'
+    );
+
+    self::assertSame(
+        $nombreUtilisateursAvant,
+        $nombreUtilisateursApres
+    );
+
+    /*
+     * Les informations principales du compte cible
+     * doivent rester inchangées.
+     */
+    $utilisateurCibleApres =
+        $connection->fetchAssociative(
+            <<<'SQL'
+                SELECT
+                    email,
+                    roles,
+                    actif
+                FROM utilisateur
+                WHERE idUtilisateur = :utilisateur
+                LIMIT 1
+            SQL,
+            [
+                'utilisateur' => $idUtilisateurCible,
+            ]
+        );
+
+    self::assertIsArray(
+        $utilisateurCibleApres
+    );
+
+    self::assertSame(
+        (string) $utilisateurCible->getEmail(),
+        (string) $utilisateurCibleApres['email']
+    );
+
+    self::assertSame(
+        1,
+        (int) $utilisateurCibleApres['actif']
+    );
+
+    self::assertStringContainsString(
+        'ROLE_PATIENT',
+        (string) $utilisateurCibleApres['roles']
+    );
+
+    self::assertSame(
+        'ordonnlink_test',
+        (string) $connection->fetchOne(
+            'SELECT DATABASE()'
+        )
+    );
+}
 }
