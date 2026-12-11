@@ -524,7 +524,193 @@ $this->client->request(
             )
         );
     }
+public function testConnexionEstRefuseeAvecMotDePasseIncorrect(): void
+{
+    $utilisateur = $this->creerUtilisateur(
+        actif: true,
+        role: 'ROLE_PATIENT'
+    );
 
+    $idUtilisateur =
+        $utilisateur->getIdUtilisateur();
+
+    $email = $utilisateur->getEmail();
+
+    if (
+        $idUtilisateur === null
+        || $email === null
+    ) {
+        self::fail(
+            'L’utilisateur de test doit être enregistré.'
+        );
+    }
+
+    $connection = $this->entityManager
+        ->getConnection();
+
+    /*
+     * Le compte est actif et le mot de passe de référence
+     * est valide avant la tentative de connexion.
+     */
+    self::assertTrue(
+        $utilisateur->isActif()
+    );
+
+    self::assertTrue(
+        $this->passwordHasher->isPasswordValid(
+            $utilisateur,
+            self::MOT_DE_PASSE_CLAIR
+        )
+    );
+
+    $motDePasseAvant = (string) $connection->fetchOne(
+        <<<'SQL'
+            SELECT motDePasse
+            FROM utilisateur
+            WHERE idUtilisateur = :utilisateur
+        SQL,
+        [
+            'utilisateur' => $idUtilisateur,
+        ]
+    );
+
+    self::assertNotSame(
+        '',
+        $motDePasseAvant
+    );
+
+    /*
+     * Ouverture du véritable formulaire afin d’utiliser
+     * son jeton CSRF valide.
+     */
+    $crawler = $this->client->request(
+        'GET',
+        '/login'
+    );
+
+    self::assertResponseIsSuccessful();
+
+    $formulaire = $crawler
+        ->selectButton('Sign in')
+        ->form([
+            '_username' => $email,
+            '_password' =>
+                'MotDePasse-Volontairement-Incorrect!',
+        ]);
+
+    self::assertNotSame(
+        '',
+        (string) $formulaire['_csrf_token']
+            ->getValue()
+    );
+
+    /*
+     * Seul le mot de passe est incorrect.
+     */
+    $this->client->submit(
+        $formulaire
+    );
+
+    self::assertResponseRedirects(
+        '/login'
+    );
+
+    $this->client->followRedirect();
+
+    self::assertResponseIsSuccessful();
+
+    /*
+     * Aucun texte exact n’est imposé, car l’application
+     * utilise actuellement le message Symfony par défaut.
+     */
+    self::assertSelectorExists(
+        '.alert.alert-danger'
+    );
+
+    /*
+     * L’adresse saisie doit rester affichée après l’échec.
+     */
+    self::assertSelectorExists(
+        sprintf(
+            'input[name="_username"][value="%s"]',
+            $email
+        )
+    );
+
+    /*
+     * Aucun utilisateur ne doit être authentifié.
+     */
+    $token = static::getContainer()
+        ->get('security.token_storage')
+        ->getToken();
+
+    self::assertNull(
+        $token
+    );
+
+    /*
+     * La tentative refusée ne doit modifier aucune donnée
+     * du compte utilisateur.
+     */
+    $utilisateurApres = $connection->fetchAssociative(
+        <<<'SQL'
+            SELECT
+                email,
+                motDePasse,
+                actif
+            FROM utilisateur
+            WHERE idUtilisateur = :utilisateur
+            LIMIT 1
+        SQL,
+        [
+            'utilisateur' => $idUtilisateur,
+        ]
+    );
+
+    self::assertIsArray(
+        $utilisateurApres
+    );
+
+    self::assertSame(
+        $email,
+        (string) $utilisateurApres['email']
+    );
+
+    self::assertSame(
+        $motDePasseAvant,
+        (string) $utilisateurApres['motDePasse']
+    );
+
+    self::assertSame(
+        1,
+        (int) $utilisateurApres['actif']
+    );
+
+    /*
+     * Le mot de passe correct doit toujours correspondre
+     * au hash enregistré après la tentative refusée.
+     */
+    self::assertTrue(
+        $this->passwordHasher->isPasswordValid(
+            $utilisateur,
+            self::MOT_DE_PASSE_CLAIR
+        )
+    );
+
+    self::assertFalse(
+        $this->passwordHasher->isPasswordValid(
+            $utilisateur,
+            'MotDePasse-Volontairement-Incorrect!'
+        )
+    );
+
+    self::assertSame(
+        'ordonnlink_test',
+        (string) $connection->fetchOne(
+            'SELECT DATABASE()'
+        )
+    );
+}
     private function creerUtilisateur(
         bool $actif,
         string $role
