@@ -711,6 +711,143 @@ public function testConnexionEstRefuseeAvecMotDePasseIncorrect(): void
         )
     );
 }
+public function testConnexionEstRefuseeAvecEmailInconnu(): void
+{
+    $connection = $this->entityManager
+        ->getConnection();
+
+    $emailInconnu = sprintf(
+        'inconnu.%s@ordonnlink.test',
+        bin2hex(
+            random_bytes(6)
+        )
+    );
+
+    /*
+     * L’adresse utilisée pour la tentative ne doit
+     * correspondre à aucun compte existant.
+     */
+    self::assertSame(
+        0,
+        (int) $connection->fetchOne(
+            <<<'SQL'
+                SELECT COUNT(*)
+                FROM utilisateur
+                WHERE email = :email
+            SQL,
+            [
+                'email' => $emailInconnu,
+            ]
+        )
+    );
+
+    $nombreUtilisateursAvant = (int) $connection->fetchOne(
+        'SELECT COUNT(*) FROM utilisateur'
+    );
+
+    /*
+     * Ouverture du véritable formulaire afin d’utiliser
+     * son jeton CSRF valide.
+     */
+    $crawler = $this->client->request(
+        'GET',
+        '/login'
+    );
+
+    self::assertResponseIsSuccessful();
+
+    $formulaire = $crawler
+        ->selectButton('Sign in')
+        ->form([
+            '_username' => $emailInconnu,
+            '_password' =>
+                'MotDePasse-Compte-Inexistant-123!',
+        ]);
+
+    self::assertNotSame(
+        '',
+        (string) $formulaire['_csrf_token']
+            ->getValue()
+    );
+
+    $this->client->submit(
+        $formulaire
+    );
+
+    /*
+     * Symfony doit refuser la connexion et revenir
+     * vers le formulaire.
+     */
+    self::assertResponseRedirects(
+        '/login'
+    );
+
+    $this->client->followRedirect();
+
+    self::assertResponseIsSuccessful();
+
+    /*
+     * Aucun texte exact n’est imposé afin de conserver
+     * un comportement générique et de ne pas dépendre
+     * du message Symfony traduit.
+     */
+    self::assertSelectorExists(
+        '.alert.alert-danger'
+    );
+
+    /*
+     * Le dernier identifiant saisi reste affiché,
+     * sans qu’un compte soit créé.
+     */
+    self::assertSelectorExists(
+        sprintf(
+            'input[name="_username"][value="%s"]',
+            $emailInconnu
+        )
+    );
+
+    /*
+     * Aucun utilisateur ne doit être authentifié.
+     */
+    $token = static::getContainer()
+        ->get('security.token_storage')
+        ->getToken();
+
+    self::assertNull(
+        $token
+    );
+
+    /*
+     * La tentative ne doit créer aucun compte.
+     */
+    self::assertSame(
+        $nombreUtilisateursAvant,
+        (int) $connection->fetchOne(
+            'SELECT COUNT(*) FROM utilisateur'
+        )
+    );
+
+    self::assertSame(
+        0,
+        (int) $connection->fetchOne(
+            <<<'SQL'
+                SELECT COUNT(*)
+                FROM utilisateur
+                WHERE email = :email
+            SQL,
+            [
+                'email' => $emailInconnu,
+            ]
+        )
+    );
+
+    self::assertSame(
+        'ordonnlink_test',
+        (string) $connection->fetchOne(
+            'SELECT DATABASE()'
+        )
+    );
+}
     private function creerUtilisateur(
         bool $actif,
         string $role
