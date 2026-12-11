@@ -512,4 +512,305 @@ final class MedecinModificationOrdonnanceControllerTest extends WebTestCase
             )
         );
     }
+public function testPrescripteurNePeutPasModifierOrdonnanceDelivree(): void
+{
+    $donnees = $this->dataFactory->creer(
+        statutOrdonnance: 'DELIVREE'
+    );
+
+    $utilisateurPrescripteur =
+        $donnees['utilisateurPrescripteur'];
+
+    $medecinPrescripteur =
+        $donnees['medecinPrescripteur'];
+
+    $patient =
+        $donnees['patient'];
+
+    $ordonnance =
+        $donnees['ordonnance'];
+
+    $prescription =
+        $donnees['prescription'];
+
+    $idUtilisateurPrescripteur =
+        $utilisateurPrescripteur->getIdUtilisateur();
+
+    $idMedecinPrescripteur =
+        $medecinPrescripteur->getIdMedecin();
+
+    $idPatient =
+        $patient->getIdPatient();
+
+    $idOrdonnance =
+        $ordonnance->getIdOrdonnance();
+
+    $idPrescription =
+        $prescription->getIdPrescription();
+
+    $nomPdf =
+        $ordonnance->getFichierPDF();
+
+    if (
+        $idUtilisateurPrescripteur === null
+        || $idMedecinPrescripteur === null
+        || $idPatient === null
+        || $idOrdonnance === null
+        || $idPrescription === null
+        || $nomPdf === null
+        || trim($nomPdf) === ''
+    ) {
+        self::fail(
+            'Les données de test doivent être enregistrées.'
+        );
+    }
+
+    /*
+     * Un véritable PDF est créé afin de confirmer que
+     * le refus provient bien des droits de modification.
+     */
+    $this->fichierPdfCree = $this->pdfGenerator->generer(
+        $ordonnance,
+        $prescription,
+        $nomPdf
+    );
+
+    $cheminPdf = $this->pdfGenerator
+        ->obtenirCheminAbsolu(
+            $nomPdf
+        );
+
+    $contenuPdfAvant = file_get_contents(
+        $cheminPdf
+    );
+
+    self::assertIsString(
+        $contenuPdfAvant
+    );
+
+    self::assertNotSame(
+        '',
+        $contenuPdfAvant
+    );
+
+    $connection = $this->entityManager
+        ->getConnection();
+
+    $nombreOrdonnancesAvant = (int) $connection->fetchOne(
+        'SELECT COUNT(*) FROM ordonnance'
+    );
+
+    $nombrePrescriptionsAvant = (int) $connection->fetchOne(
+        'SELECT COUNT(*) FROM prescription'
+    );
+
+    $nombreJournauxAvant = (int) $connection->fetchOne(
+        <<<'SQL'
+            SELECT COUNT(*)
+            FROM journal_activite
+            WHERE action = :action
+              AND fk_Ordonnance = :ordonnance
+        SQL,
+        [
+            'action' => self::ACTION_MODIFICATION,
+            'ordonnance' => $idOrdonnance,
+        ]
+    );
+
+    $this->client->loginUser(
+        $utilisateurPrescripteur,
+        'main'
+    );
+
+    /*
+     * Même le prescripteur ne peut pas ouvrir l’édition
+     * d’une ordonnance déjà délivrée.
+     */
+    $this->client->request(
+        'GET',
+        sprintf(
+            '/medecin/ordonnances/%d/modifier',
+            $idOrdonnance
+        )
+    );
+
+    self::assertResponseStatusCodeSame(
+        403
+    );
+
+    /*
+     * Rechargement des données pour vérifier
+     * qu’aucune mutation n’a eu lieu.
+     */
+    $this->entityManager->clear();
+
+    $ordonnanceApres = $this->entityManager
+        ->getRepository(Ordonnance::class)
+        ->find(
+            $idOrdonnance
+        );
+
+    $prescriptionApres = $this->entityManager
+        ->getRepository(Prescription::class)
+        ->find(
+            $idPrescription
+        );
+
+    self::assertInstanceOf(
+        Ordonnance::class,
+        $ordonnanceApres
+    );
+
+    self::assertInstanceOf(
+        Prescription::class,
+        $prescriptionApres
+    );
+
+    self::assertSame(
+        'DELIVREE',
+        $ordonnanceApres->getStatut()
+    );
+
+    self::assertSame(
+        'Diagnostic fictif de test',
+        $ordonnanceApres->getDiagnostic()
+    );
+
+    self::assertSame(
+        $idPatient,
+        $ordonnanceApres
+            ->getPatient()
+            ?->getIdPatient()
+    );
+
+    self::assertSame(
+        $idMedecinPrescripteur,
+        $ordonnanceApres
+            ->getMedecin()
+            ?->getIdMedecin()
+    );
+
+    self::assertSame(
+        $nomPdf,
+        $ordonnanceApres->getFichierPDF()
+    );
+
+    self::assertSame(
+        'Médicament fictif',
+        $prescriptionApres->getNomMedicament()
+    );
+
+    self::assertSame(
+        '500 mg',
+        $prescriptionApres->getDosage()
+    );
+
+    self::assertSame(
+        'Une prise matin et soir',
+        $prescriptionApres->getPosologie()
+    );
+
+    self::assertSame(
+        '5 jours',
+        $prescriptionApres->getDureeTraitement()
+    );
+
+    self::assertSame(
+        10,
+        $prescriptionApres->getQuantite()
+    );
+
+    self::assertSame(
+        'Instruction fictive',
+        $prescriptionApres->getInstruction()
+    );
+
+    self::assertSame(
+        $nombreOrdonnancesAvant,
+        (int) $connection->fetchOne(
+            'SELECT COUNT(*) FROM ordonnance'
+        )
+    );
+
+    self::assertSame(
+        $nombrePrescriptionsAvant,
+        (int) $connection->fetchOne(
+            'SELECT COUNT(*) FROM prescription'
+        )
+    );
+
+    /*
+     * Aucun journal de modification ne doit être ajouté.
+     */
+    $nombreJournauxApres = (int) $connection->fetchOne(
+        <<<'SQL'
+            SELECT COUNT(*)
+            FROM journal_activite
+            WHERE action = :action
+              AND fk_Ordonnance = :ordonnance
+        SQL,
+        [
+            'action' => self::ACTION_MODIFICATION,
+            'ordonnance' => $idOrdonnance,
+        ]
+    );
+
+    self::assertSame(
+        $nombreJournauxAvant,
+        $nombreJournauxApres
+    );
+
+    /*
+     * Le PDF ne doit pas avoir été régénéré.
+     */
+    self::assertTrue(
+        $this->pdfGenerator->existe(
+            $nomPdf
+        )
+    );
+
+    $contenuPdfApres = file_get_contents(
+        $cheminPdf
+    );
+
+    self::assertIsString(
+        $contenuPdfApres
+    );
+
+    self::assertSame(
+        hash('sha256', $contenuPdfAvant),
+        hash('sha256', $contenuPdfApres)
+    );
+
+    /*
+     * Aucun faux journal ne doit être associé
+     * au prescripteur pour cette tentative.
+     */
+    $nombrePourUtilisateur = (int) $connection->fetchOne(
+        <<<'SQL'
+            SELECT COUNT(*)
+            FROM journal_activite
+            WHERE action = :action
+              AND fk_Utilisateur = :utilisateur
+              AND fk_Ordonnance = :ordonnance
+        SQL,
+        [
+            'action' => self::ACTION_MODIFICATION,
+            'utilisateur' => $idUtilisateurPrescripteur,
+            'ordonnance' => $idOrdonnance,
+        ]
+    );
+
+    self::assertSame(
+        0,
+        $nombrePourUtilisateur
+    );
+
+    self::assertSame(
+        'ordonnlink_test',
+        (string) $connection->fetchOne(
+            'SELECT DATABASE()'
+        )
+    );
+}
 }
