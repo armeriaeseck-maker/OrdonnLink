@@ -1019,4 +1019,175 @@ final class AdminUtilisateurControllerTest extends WebTestCase
             )
         );
     }
+public function testUtilisateurNonAdministrateurNePeutPasGererLesComptes(): void
+{
+    $suffixe = bin2hex(
+        random_bytes(6)
+    );
+
+    $utilisateurPatient = (new Utilisateur())
+        ->setEmail(
+            sprintf(
+                'patient.non.admin.%s@ordonnlink.test',
+                $suffixe
+            )
+        )
+        ->setRoles([
+            'ROLE_PATIENT',
+        ])
+        ->setPassword(
+            'hash-test-patient'
+        )
+        ->setActif(true);
+
+    $utilisateurCible = (new Utilisateur())
+        ->setEmail(
+            sprintf(
+                'utilisateur.cible.admin.%s@ordonnlink.test',
+                $suffixe
+            )
+        )
+        ->setRoles([
+            'ROLE_MEDECIN',
+        ])
+        ->setPassword(
+            'hash-test-utilisateur-cible'
+        )
+        ->setActif(true);
+
+    $this->entityManager->persist(
+        $utilisateurPatient
+    );
+
+    $this->entityManager->persist(
+        $utilisateurCible
+    );
+
+    $this->entityManager->flush();
+
+    $idUtilisateurPatient =
+        $utilisateurPatient->getIdUtilisateur();
+
+    $idUtilisateurCible =
+        $utilisateurCible->getIdUtilisateur();
+
+    if (
+        $idUtilisateurPatient === null
+        || $idUtilisateurCible === null
+    ) {
+        self::fail(
+            'Les utilisateurs de test doivent être enregistrés.'
+        );
+    }
+
+    $connection = $this->entityManager
+        ->getConnection();
+
+    $nombreUtilisateursAvant = (int) $connection->fetchOne(
+        'SELECT COUNT(*) FROM utilisateur'
+    );
+
+    $this->client->loginUser(
+        $utilisateurPatient,
+        'main'
+    );
+
+    /*
+     * Le tableau de bord administrateur est interdit.
+     */
+    $this->client->request(
+        'GET',
+        '/admin/dashboard'
+    );
+
+    self::assertResponseStatusCodeSame(
+        403
+    );
+
+    /*
+     * La liste des utilisateurs est également interdite.
+     */
+    $this->client->request(
+        'GET',
+        '/admin/utilisateurs'
+    );
+
+    self::assertResponseStatusCodeSame(
+        403
+    );
+
+    /*
+     * Un POST direct doit être refusé avant même
+     * le traitement du jeton CSRF.
+     */
+    $this->client->request(
+        'POST',
+        sprintf(
+            '/admin/utilisateurs/%d/basculer-etat',
+            $idUtilisateurCible
+        ),
+        [
+            '_token' => 'jeton-sans-effet',
+        ]
+    );
+
+    self::assertResponseStatusCodeSame(
+        403
+    );
+
+    /*
+     * Le compte cible doit rester actif.
+     */
+    $etatUtilisateurCible = (int) $connection->fetchOne(
+        <<<'SQL'
+            SELECT actif
+            FROM utilisateur
+            WHERE idUtilisateur = :utilisateur
+        SQL,
+        [
+            'utilisateur' => $idUtilisateurCible,
+        ]
+    );
+
+    self::assertSame(
+        1,
+        $etatUtilisateurCible
+    );
+
+    /*
+     * Le compte patient connecté doit aussi rester actif.
+     */
+    $etatUtilisateurPatient = (int) $connection->fetchOne(
+        <<<'SQL'
+            SELECT actif
+            FROM utilisateur
+            WHERE idUtilisateur = :utilisateur
+        SQL,
+        [
+            'utilisateur' => $idUtilisateurPatient,
+        ]
+    );
+
+    self::assertSame(
+        1,
+        $etatUtilisateurPatient
+    );
+
+    /*
+     * Aucun utilisateur ne doit être créé ou supprimé.
+     */
+    self::assertSame(
+        $nombreUtilisateursAvant,
+        (int) $connection->fetchOne(
+            'SELECT COUNT(*) FROM utilisateur'
+        )
+    );
+
+    self::assertSame(
+        'ordonnlink_test',
+        (string) $connection->fetchOne(
+            'SELECT DATABASE()'
+        )
+    );
+}
 }
