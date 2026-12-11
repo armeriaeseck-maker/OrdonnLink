@@ -3,6 +3,7 @@
 namespace App\Controller;
 
 use App\Entity\Delivrance;
+use App\Entity\JournalActivite;
 use App\Entity\Ordonnance;
 use App\Entity\Utilisateur;
 use App\Repository\DelivranceRepository;
@@ -19,6 +20,9 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 #[IsGranted('ROLE_PHARMACIEN')]
 final class PharmacienDelivranceController extends AbstractController
 {
+    private const ACTION_DELIVRANCE =
+    'DELIVRANCE_ORDONNANCE';
+
     #[Route(
         '/{idOrdonnance}/delivrer',
         name: 'app_pharmacien_ordonnance_delivrer',
@@ -53,7 +57,8 @@ final class PharmacienDelivranceController extends AbstractController
             );
         }
 
-        $idOrdonnance = $ordonnance->getIdOrdonnance();
+        $idOrdonnance =
+            $ordonnance->getIdOrdonnance();
 
         if ($idOrdonnance === null) {
             throw $this->createNotFoundException(
@@ -61,10 +66,12 @@ final class PharmacienDelivranceController extends AbstractController
             );
         }
 
-        $jetonCsrf = (string) $request->request->get(
-            '_token',
-            ''
-        );
+        $jetonCsrf = (string) $request
+            ->request
+            ->get(
+                '_token',
+                ''
+            );
 
         if (
             !$this->isCsrfTokenValid(
@@ -81,10 +88,8 @@ final class PharmacienDelivranceController extends AbstractController
         }
 
         /*
-         * La règle métier du voter impose :
-         * - ordonnance ACTIVE ;
-         * - ordonnance non expirée ;
-         * - aucune délivrance existante.
+         * Le voter vérifie que l’ordonnance est ACTIVE,
+         * non expirée et qu’elle n’a pas déjà été délivrée.
          */
         $this->denyAccessUnlessGranted(
             'ORDONNANCE_VIEW',
@@ -94,7 +99,7 @@ final class PharmacienDelivranceController extends AbstractController
 
         if (
             $delivranceRepository
-                ->trouverPourOrdonnance($ordonnance)
+            ->trouverPourOrdonnance($ordonnance)
             !== null
         ) {
             $this->addFlash(
@@ -123,6 +128,15 @@ final class PharmacienDelivranceController extends AbstractController
             );
         }
 
+        $patient =
+            $ordonnance->getPatient();
+
+        if ($patient === null) {
+            throw new \LogicException(
+                'L’ordonnance doit être associée à un patient.'
+            );
+        }
+
         $delivrance = (new Delivrance())
             ->setStatut('DELIVREE')
             ->setCommentaire(null)
@@ -133,8 +147,39 @@ final class PharmacienDelivranceController extends AbstractController
             'DELIVREE'
         );
 
+        $journal = (new JournalActivite())
+            ->setAction(
+                self::ACTION_DELIVRANCE
+            )
+            ->setUtilisateur(
+                $utilisateur
+            )
+            ->setPatient(
+                $patient
+            )
+            ->setOrdonnance(
+                $ordonnance
+            )
+            ->setAdresseIp(
+                $request->getClientIp()
+            )
+            ->setDetails(
+                sprintf(
+                    'Délivrance de l’ordonnance n° %d enregistrée par le pharmacien.',
+                    $idOrdonnance
+                )
+            );
+
+        /*
+         * La délivrance, le changement de statut et
+         * le journal sont enregistrés ensemble.
+         */
         $entityManager->persist(
             $delivrance
+        );
+
+        $entityManager->persist(
+            $journal
         );
 
         $entityManager->flush();

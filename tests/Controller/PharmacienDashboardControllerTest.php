@@ -314,6 +314,29 @@ final class PharmacienDashboardControllerTest extends WebTestCase
             1,
             $nombreDelivrances
         );
+        $journal = $connection->fetchAssociative(
+            <<<'SQL'
+        SELECT
+            action,
+            details,
+            fk_Utilisateur,
+            fk_Patient,
+            fk_Ordonnance
+        FROM journal_activite
+        WHERE action = :action
+          AND fk_Ordonnance = :ordonnance
+        LIMIT 1
+    SQL,
+            [
+                'action' => 'DELIVRANCE_ORDONNANCE',
+                'ordonnance' => $idOrdonnance,
+            ]
+        );
+
+        self::assertIsArray(
+            $journal,
+            'La délivrance réussie doit créer un journal d’activité.'
+        );
 
         self::assertSame(
             'ordonnlink_test',
