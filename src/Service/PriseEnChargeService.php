@@ -14,34 +14,33 @@ use Doctrine\ORM\EntityManagerInterface;
 final class PriseEnChargeService
 {
     public const ACTION_DEMANDE =
-        'DEMANDE_PRISE_EN_CHARGE';
+    'DEMANDE_PRISE_EN_CHARGE';
 
     public const ACTION_REACTIVATION =
-        'REACTIVATION_PRISE_EN_CHARGE';
+    'REACTIVATION_PRISE_EN_CHARGE';
 
     public const ACTION_AUTORISATION =
-        'AUTORISATION_PRISE_EN_CHARGE';
+    'AUTORISATION_PRISE_EN_CHARGE';
 
     public const ACTION_REFUS =
-        'REFUS_PRISE_EN_CHARGE';
+    'REFUS_PRISE_EN_CHARGE';
 
     public const ACTION_CLOTURE =
-        'CLOTURE_PRISE_EN_CHARGE';
+    'CLOTURE_PRISE_EN_CHARGE';
 
     public const ACTION_CONSULTATION_HISTORIQUE =
-        'CONSULTATION_HISTORIQUE_PATIENT';
+    'CONSULTATION_HISTORIQUE_PATIENT';
 
     public const ACTION_TELECHARGEMENT_PDF =
-        'TELECHARGEMENT_PDF_ORDONNANCE';
+    'TELECHARGEMENT_PDF_ORDONNANCE';
 
     public const ACTION_MODIFICATION_ORDONNANCE =
-        'MODIFICATION_ORDONNANCE';
+    'MODIFICATION_ORDONNANCE';
 
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly PriseEnChargePatientRepository $repository
-    ) {
-    }
+    ) {}
 
     public function demander(
         Medecin $medecin,
@@ -55,6 +54,17 @@ final class PriseEnChargeService
                 $patient
             );
 
+        /*
+         * Une prise en charge déjà active ne doit pas être
+         * traitée ou journalisée une seconde fois.
+         */
+        if (
+            $priseEnCharge !== null
+            && $priseEnCharge->isActif()
+        ) {
+            return $priseEnCharge;
+        }
+
         $action = self::ACTION_DEMANDE;
 
         if ($priseEnCharge === null) {
@@ -64,8 +74,15 @@ final class PriseEnChargeService
                 ->setActif(true)
                 ->setAutorisationConfirmee(false);
 
-            $this->entityManager->persist($priseEnCharge);
-        } elseif (!$priseEnCharge->isActif()) {
+            $this->entityManager->persist(
+                $priseEnCharge
+            );
+        } else {
+            /*
+             * La prise en charge existe, mais elle est clôturée.
+             * La même ligne est réactivée et doit de nouveau
+             * attendre l’autorisation du patient.
+             */
             $priseEnCharge
                 ->reactiver()
                 ->setAutorisationConfirmee(false)
@@ -336,7 +353,9 @@ final class PriseEnChargeService
             ->setAdresseIp($adresseIp)
             ->setDetails($details);
 
-        $this->entityManager->persist($journal);
+        $this->entityManager->persist(
+            $journal
+        );
 
         return $journal;
     }
