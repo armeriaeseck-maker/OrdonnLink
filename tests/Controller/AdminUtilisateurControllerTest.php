@@ -245,466 +245,466 @@ final class AdminUtilisateurControllerTest extends WebTestCase
                 )
         );
     }
-public function testAdministrateurDesactivePuisReactiveUtilisateur(): void
-{
-    $suffixe = bin2hex(
-        random_bytes(6)
-    );
-
-    $administrateur = (new Utilisateur())
-        ->setEmail(
-            sprintf(
-                'administrateur.toggle.%s@ordonnlink.test',
-                $suffixe
-            )
-        )
-        ->setRoles([
-            'ROLE_ADMIN',
-        ])
-        ->setPassword(
-            'hash-test-administrateur'
-        )
-        ->setActif(true);
-
-    $utilisateurCible = (new Utilisateur())
-        ->setEmail(
-            sprintf(
-                'utilisateur.toggle.%s@ordonnlink.test',
-                $suffixe
-            )
-        )
-        ->setRoles([
-            'ROLE_PATIENT',
-        ])
-        ->setPassword(
-            'hash-test-utilisateur-cible'
-        )
-        ->setActif(true);
-
-    $this->entityManager->persist(
-        $administrateur
-    );
-
-    $this->entityManager->persist(
-        $utilisateurCible
-    );
-
-    $this->entityManager->flush();
-
-    $idAdministrateur =
-        $administrateur->getIdUtilisateur();
-
-    $idUtilisateurCible =
-        $utilisateurCible->getIdUtilisateur();
-
-    if (
-        $idAdministrateur === null
-        || $idUtilisateurCible === null
-    ) {
-        self::fail(
-            'Les utilisateurs de test doivent être enregistrés.'
+    public function testAdministrateurDesactivePuisReactiveUtilisateur(): void
+    {
+        $suffixe = bin2hex(
+            random_bytes(6)
         );
-    }
 
-    $connection = $this->entityManager
-        ->getConnection();
+        $administrateur = (new Utilisateur())
+            ->setEmail(
+                sprintf(
+                    'administrateur.toggle.%s@ordonnlink.test',
+                    $suffixe
+                )
+            )
+            ->setRoles([
+                'ROLE_ADMIN',
+            ])
+            ->setPassword(
+                'hash-test-administrateur'
+            )
+            ->setActif(true);
 
-    $nombreUtilisateursAvant = (int) $connection->fetchOne(
-        'SELECT COUNT(*) FROM utilisateur'
-    );
+        $utilisateurCible = (new Utilisateur())
+            ->setEmail(
+                sprintf(
+                    'utilisateur.toggle.%s@ordonnlink.test',
+                    $suffixe
+                )
+            )
+            ->setRoles([
+                'ROLE_PATIENT',
+            ])
+            ->setPassword(
+                'hash-test-utilisateur-cible'
+            )
+            ->setActif(true);
 
-    $this->client->loginUser(
-        $administrateur,
-        'main'
-    );
+        $this->entityManager->persist(
+            $administrateur
+        );
 
-    $urlBascule = sprintf(
-        '/admin/utilisateurs/%d/basculer-etat',
-        $idUtilisateurCible
-    );
+        $this->entityManager->persist(
+            $utilisateurCible
+        );
 
-    /*
+        $this->entityManager->flush();
+
+        $idAdministrateur =
+            $administrateur->getIdUtilisateur();
+
+        $idUtilisateurCible =
+            $utilisateurCible->getIdUtilisateur();
+
+        if (
+            $idAdministrateur === null
+            || $idUtilisateurCible === null
+        ) {
+            self::fail(
+                'Les utilisateurs de test doivent être enregistrés.'
+            );
+        }
+
+        $connection = $this->entityManager
+            ->getConnection();
+
+        $nombreUtilisateursAvant = (int) $connection->fetchOne(
+            'SELECT COUNT(*) FROM utilisateur'
+        );
+
+        $this->client->loginUser(
+            $administrateur,
+            'main'
+        );
+
+        $urlBascule = sprintf(
+            '/admin/utilisateurs/%d/basculer-etat',
+            $idUtilisateurCible
+        );
+
+        /*
      * Ouverture de la liste et récupération du véritable
      * formulaire CSRF de désactivation.
      */
-    $crawler = $this->client->request(
-        'GET',
-        '/admin/utilisateurs'
-    );
+        $crawler = $this->client->request(
+            'GET',
+            '/admin/utilisateurs'
+        );
 
-    self::assertResponseIsSuccessful();
+        self::assertResponseIsSuccessful();
 
-    $formulaires = $crawler->filter(
-        sprintf(
-            'form[action="%s"]',
-            $urlBascule
-        )
-    );
-
-    self::assertCount(
-        1,
-        $formulaires
-    );
-
-    $formulaireDesactivation =
-        $formulaires->form();
-
-    self::assertSame(
-        'POST',
-        strtoupper(
-            $formulaireDesactivation->getMethod()
-        )
-    );
-
-    self::assertTrue(
-        $formulaireDesactivation->has('_token')
-    );
-
-    self::assertNotSame(
-        '',
-        (string) $formulaireDesactivation['_token']
-            ->getValue()
-    );
-
-    self::assertSelectorTextContains(
-        sprintf(
-            'form[action="%s"] button[type="submit"]',
-            $urlBascule
-        ),
-        'Désactiver'
-    );
-
-    /*
-     * Première bascule : le compte actif devient inactif.
-     */
-    $this->client->submit(
-        $formulaireDesactivation
-    );
-
-    self::assertResponseRedirects(
-        '/admin/utilisateurs'
-    );
-
-    $this->client->followRedirect();
-
-    self::assertResponseIsSuccessful();
-
-    $etatApresDesactivation = (int) $connection->fetchOne(
-        <<<'SQL'
-            SELECT actif
-            FROM utilisateur
-            WHERE idUtilisateur = :utilisateur
-        SQL,
-        [
-            'utilisateur' => $idUtilisateurCible,
-        ]
-    );
-
-    self::assertSame(
-        0,
-        $etatApresDesactivation
-    );
-
-    /*
-     * Après désactivation, le formulaire doit proposer
-     * la réactivation du même compte.
-     */
-    self::assertSelectorTextContains(
-        sprintf(
-            'form[action="%s"] button[type="submit"]',
-            $urlBascule
-        ),
-        'Activer'
-    );
-
-    $formulairesReactivation = $this->client
-        ->getCrawler()
-        ->filter(
+        $formulaires = $crawler->filter(
             sprintf(
                 'form[action="%s"]',
                 $urlBascule
             )
         );
 
-    self::assertCount(
-        1,
-        $formulairesReactivation
-    );
+        self::assertCount(
+            1,
+            $formulaires
+        );
 
-    $formulaireReactivation =
-        $formulairesReactivation->form();
+        $formulaireDesactivation =
+            $formulaires->form();
 
-    self::assertSame(
-        'POST',
-        strtoupper(
-            $formulaireReactivation->getMethod()
-        )
-    );
+        self::assertSame(
+            'POST',
+            strtoupper(
+                $formulaireDesactivation->getMethod()
+            )
+        );
 
-    self::assertNotSame(
-        '',
-        (string) $formulaireReactivation['_token']
-            ->getValue()
-    );
+        self::assertTrue(
+            $formulaireDesactivation->has('_token')
+        );
 
-    /*
-     * Deuxième bascule : le compte redevient actif.
+        self::assertNotSame(
+            '',
+            (string) $formulaireDesactivation['_token']
+                ->getValue()
+        );
+
+        self::assertSelectorTextContains(
+            sprintf(
+                'form[action="%s"] button[type="submit"]',
+                $urlBascule
+            ),
+            'Désactiver'
+        );
+
+        /*
+     * Première bascule : le compte actif devient inactif.
      */
-    $this->client->submit(
-        $formulaireReactivation
-    );
+        $this->client->submit(
+            $formulaireDesactivation
+        );
 
-    self::assertResponseRedirects(
-        '/admin/utilisateurs'
-    );
+        self::assertResponseRedirects(
+            '/admin/utilisateurs'
+        );
 
-    $this->client->followRedirect();
+        $this->client->followRedirect();
 
-    self::assertResponseIsSuccessful();
+        self::assertResponseIsSuccessful();
 
-    $etatApresReactivation = (int) $connection->fetchOne(
-        <<<'SQL'
+        $etatApresDesactivation = (int) $connection->fetchOne(
+            <<<'SQL'
             SELECT actif
             FROM utilisateur
             WHERE idUtilisateur = :utilisateur
         SQL,
-        [
-            'utilisateur' => $idUtilisateurCible,
-        ]
-    );
+            [
+                'utilisateur' => $idUtilisateurCible,
+            ]
+        );
 
-    self::assertSame(
-        1,
-        $etatApresReactivation
-    );
+        self::assertSame(
+            0,
+            $etatApresDesactivation
+        );
 
-    self::assertSelectorTextContains(
-        sprintf(
-            'form[action="%s"] button[type="submit"]',
-            $urlBascule
-        ),
-        'Désactiver'
-    );
+        /*
+     * Après désactivation, le formulaire doit proposer
+     * la réactivation du même compte.
+     */
+        self::assertSelectorTextContains(
+            sprintf(
+                'form[action="%s"] button[type="submit"]',
+                $urlBascule
+            ),
+            'Activer'
+        );
 
-    /*
+        $formulairesReactivation = $this->client
+            ->getCrawler()
+            ->filter(
+                sprintf(
+                    'form[action="%s"]',
+                    $urlBascule
+                )
+            );
+
+        self::assertCount(
+            1,
+            $formulairesReactivation
+        );
+
+        $formulaireReactivation =
+            $formulairesReactivation->form();
+
+        self::assertSame(
+            'POST',
+            strtoupper(
+                $formulaireReactivation->getMethod()
+            )
+        );
+
+        self::assertNotSame(
+            '',
+            (string) $formulaireReactivation['_token']
+                ->getValue()
+        );
+
+        /*
+     * Deuxième bascule : le compte redevient actif.
+     */
+        $this->client->submit(
+            $formulaireReactivation
+        );
+
+        self::assertResponseRedirects(
+            '/admin/utilisateurs'
+        );
+
+        $this->client->followRedirect();
+
+        self::assertResponseIsSuccessful();
+
+        $etatApresReactivation = (int) $connection->fetchOne(
+            <<<'SQL'
+            SELECT actif
+            FROM utilisateur
+            WHERE idUtilisateur = :utilisateur
+        SQL,
+            [
+                'utilisateur' => $idUtilisateurCible,
+            ]
+        );
+
+        self::assertSame(
+            1,
+            $etatApresReactivation
+        );
+
+        self::assertSelectorTextContains(
+            sprintf(
+                'form[action="%s"] button[type="submit"]',
+                $urlBascule
+            ),
+            'Désactiver'
+        );
+
+        /*
      * La bascule ne doit créer ni supprimer de compte.
      */
-    self::assertSame(
-        $nombreUtilisateursAvant,
-        (int) $connection->fetchOne(
-            'SELECT COUNT(*) FROM utilisateur'
-        )
-    );
+        self::assertSame(
+            $nombreUtilisateursAvant,
+            (int) $connection->fetchOne(
+                'SELECT COUNT(*) FROM utilisateur'
+            )
+        );
 
-    /*
+        /*
      * Le compte administrateur doit rester actif.
      */
-    $etatAdministrateur = (int) $connection->fetchOne(
-        <<<'SQL'
+        $etatAdministrateur = (int) $connection->fetchOne(
+            <<<'SQL'
             SELECT actif
             FROM utilisateur
             WHERE idUtilisateur = :administrateur
         SQL,
-        [
-            'administrateur' => $idAdministrateur,
-        ]
-    );
+            [
+                'administrateur' => $idAdministrateur,
+            ]
+        );
 
-    self::assertSame(
-        1,
-        $etatAdministrateur
-    );
+        self::assertSame(
+            1,
+            $etatAdministrateur
+        );
 
-    self::assertSame(
-        'ordonnlink_test',
-        (string) $connection->fetchOne(
-            'SELECT DATABASE()'
-        )
-    );
-}
-public function testAdministrateurNePeutPasBasculerEtatAvecJetonCsrfInvalide(): void
-{
-    $suffixe = bin2hex(
-        random_bytes(6)
-    );
-
-    $administrateur = (new Utilisateur())
-        ->setEmail(
-            sprintf(
-                'administrateur.csrf.%s@ordonnlink.test',
-                $suffixe
+        self::assertSame(
+            'ordonnlink_test',
+            (string) $connection->fetchOne(
+                'SELECT DATABASE()'
             )
-        )
-        ->setRoles([
-            'ROLE_ADMIN',
-        ])
-        ->setPassword(
-            'hash-test-administrateur'
-        )
-        ->setActif(true);
-
-    $utilisateurCible = (new Utilisateur())
-        ->setEmail(
-            sprintf(
-                'utilisateur.csrf.%s@ordonnlink.test',
-                $suffixe
-            )
-        )
-        ->setRoles([
-            'ROLE_PATIENT',
-        ])
-        ->setPassword(
-            'hash-test-utilisateur-cible'
-        )
-        ->setActif(true);
-
-    $this->entityManager->persist(
-        $administrateur
-    );
-
-    $this->entityManager->persist(
-        $utilisateurCible
-    );
-
-    $this->entityManager->flush();
-
-    $idAdministrateur =
-        $administrateur->getIdUtilisateur();
-
-    $idUtilisateurCible =
-        $utilisateurCible->getIdUtilisateur();
-
-    if (
-        $idAdministrateur === null
-        || $idUtilisateurCible === null
-    ) {
-        self::fail(
-            'Les utilisateurs de test doivent être enregistrés.'
         );
     }
+    public function testAdministrateurNePeutPasBasculerEtatAvecJetonCsrfInvalide(): void
+    {
+        $suffixe = bin2hex(
+            random_bytes(6)
+        );
 
-    $connection = $this->entityManager
-        ->getConnection();
+        $administrateur = (new Utilisateur())
+            ->setEmail(
+                sprintf(
+                    'administrateur.csrf.%s@ordonnlink.test',
+                    $suffixe
+                )
+            )
+            ->setRoles([
+                'ROLE_ADMIN',
+            ])
+            ->setPassword(
+                'hash-test-administrateur'
+            )
+            ->setActif(true);
 
-    $nombreUtilisateursAvant = (int) $connection->fetchOne(
-        'SELECT COUNT(*) FROM utilisateur'
-    );
+        $utilisateurCible = (new Utilisateur())
+            ->setEmail(
+                sprintf(
+                    'utilisateur.csrf.%s@ordonnlink.test',
+                    $suffixe
+                )
+            )
+            ->setRoles([
+                'ROLE_PATIENT',
+            ])
+            ->setPassword(
+                'hash-test-utilisateur-cible'
+            )
+            ->setActif(true);
 
-    $etatCibleAvant = (int) $connection->fetchOne(
-        <<<'SQL'
+        $this->entityManager->persist(
+            $administrateur
+        );
+
+        $this->entityManager->persist(
+            $utilisateurCible
+        );
+
+        $this->entityManager->flush();
+
+        $idAdministrateur =
+            $administrateur->getIdUtilisateur();
+
+        $idUtilisateurCible =
+            $utilisateurCible->getIdUtilisateur();
+
+        if (
+            $idAdministrateur === null
+            || $idUtilisateurCible === null
+        ) {
+            self::fail(
+                'Les utilisateurs de test doivent être enregistrés.'
+            );
+        }
+
+        $connection = $this->entityManager
+            ->getConnection();
+
+        $nombreUtilisateursAvant = (int) $connection->fetchOne(
+            'SELECT COUNT(*) FROM utilisateur'
+        );
+
+        $etatCibleAvant = (int) $connection->fetchOne(
+            <<<'SQL'
             SELECT actif
             FROM utilisateur
             WHERE idUtilisateur = :utilisateur
         SQL,
-        [
-            'utilisateur' => $idUtilisateurCible,
-        ]
-    );
+            [
+                'utilisateur' => $idUtilisateurCible,
+            ]
+        );
 
-    self::assertSame(
-        1,
-        $etatCibleAvant
-    );
+        self::assertSame(
+            1,
+            $etatCibleAvant
+        );
 
-    $this->client->loginUser(
-        $administrateur,
-        'main'
-    );
+        $this->client->loginUser(
+            $administrateur,
+            'main'
+        );
 
-    /*
+        /*
      * Initialise une véritable session HTTP
      * pour le compte administrateur.
      */
-    $this->client->request(
-        'GET',
-        '/admin/utilisateurs'
-    );
+        $this->client->request(
+            'GET',
+            '/admin/utilisateurs'
+        );
 
-    self::assertResponseIsSuccessful();
+        self::assertResponseIsSuccessful();
 
-    /*
+        /*
      * La bascule est envoyée volontairement
      * avec un jeton CSRF incorrect.
      */
-    $this->client->request(
-        'POST',
-        sprintf(
-            '/admin/utilisateurs/%d/basculer-etat',
-            $idUtilisateurCible
-        ),
-        [
-            '_token' => 'jeton-csrf-invalide',
-        ]
-    );
+        $this->client->request(
+            'POST',
+            sprintf(
+                '/admin/utilisateurs/%d/basculer-etat',
+                $idUtilisateurCible
+            ),
+            [
+                '_token' => 'jeton-csrf-invalide',
+            ]
+        );
 
-    self::assertResponseStatusCodeSame(
-        403
-    );
+        self::assertResponseStatusCodeSame(
+            403
+        );
 
-    /*
+        /*
      * Le compte cible doit rester actif.
      */
-    $etatCibleApres = (int) $connection->fetchOne(
-        <<<'SQL'
+        $etatCibleApres = (int) $connection->fetchOne(
+            <<<'SQL'
             SELECT actif
             FROM utilisateur
             WHERE idUtilisateur = :utilisateur
         SQL,
-        [
-            'utilisateur' => $idUtilisateurCible,
-        ]
-    );
+            [
+                'utilisateur' => $idUtilisateurCible,
+            ]
+        );
 
-    self::assertSame(
-        $etatCibleAvant,
-        $etatCibleApres
-    );
+        self::assertSame(
+            $etatCibleAvant,
+            $etatCibleApres
+        );
 
-    self::assertSame(
-        1,
-        $etatCibleApres
-    );
+        self::assertSame(
+            1,
+            $etatCibleApres
+        );
 
-    /*
+        /*
      * Le compte administrateur doit également
      * rester actif.
      */
-    $etatAdministrateur = (int) $connection->fetchOne(
-        <<<'SQL'
+        $etatAdministrateur = (int) $connection->fetchOne(
+            <<<'SQL'
             SELECT actif
             FROM utilisateur
             WHERE idUtilisateur = :administrateur
         SQL,
-        [
-            'administrateur' => $idAdministrateur,
-        ]
-    );
+            [
+                'administrateur' => $idAdministrateur,
+            ]
+        );
 
-    self::assertSame(
-        1,
-        $etatAdministrateur
-    );
+        self::assertSame(
+            1,
+            $etatAdministrateur
+        );
 
-    /*
+        /*
      * La tentative refusée ne doit créer
      * ni supprimer aucun utilisateur.
      */
-    $nombreUtilisateursApres = (int) $connection->fetchOne(
-        'SELECT COUNT(*) FROM utilisateur'
-    );
+        $nombreUtilisateursApres = (int) $connection->fetchOne(
+            'SELECT COUNT(*) FROM utilisateur'
+        );
 
-    self::assertSame(
-        $nombreUtilisateursAvant,
-        $nombreUtilisateursApres
-    );
+        self::assertSame(
+            $nombreUtilisateursAvant,
+            $nombreUtilisateursApres
+        );
 
-    /*
+        /*
      * Les informations principales du compte cible
      * doivent rester inchangées.
      */
-    $utilisateurCibleApres =
-        $connection->fetchAssociative(
-            <<<'SQL'
+        $utilisateurCibleApres =
+            $connection->fetchAssociative(
+                <<<'SQL'
                 SELECT
                     email,
                     roles,
@@ -713,35 +713,310 @@ public function testAdministrateurNePeutPasBasculerEtatAvecJetonCsrfInvalide(): 
                 WHERE idUtilisateur = :utilisateur
                 LIMIT 1
             SQL,
+                [
+                    'utilisateur' => $idUtilisateurCible,
+                ]
+            );
+
+        self::assertIsArray(
+            $utilisateurCibleApres
+        );
+
+        self::assertSame(
+            (string) $utilisateurCible->getEmail(),
+            (string) $utilisateurCibleApres['email']
+        );
+
+        self::assertSame(
+            1,
+            (int) $utilisateurCibleApres['actif']
+        );
+
+        self::assertStringContainsString(
+            'ROLE_PATIENT',
+            (string) $utilisateurCibleApres['roles']
+        );
+
+        self::assertSame(
+            'ordonnlink_test',
+            (string) $connection->fetchOne(
+                'SELECT DATABASE()'
+            )
+        );
+    }
+    public function testAdministrateurNePeutPasDesactiverSonPropreCompte(): void
+    {
+        $suffixe = bin2hex(
+            random_bytes(6)
+        );
+
+        $administrateur = (new Utilisateur())
+            ->setEmail(
+                sprintf(
+                    'administrateur.auto.%s@ordonnlink.test',
+                    $suffixe
+                )
+            )
+            ->setRoles([
+                'ROLE_ADMIN',
+            ])
+            ->setPassword(
+                'hash-test-administrateur'
+            )
+            ->setActif(true);
+
+        $utilisateurCible = (new Utilisateur())
+            ->setEmail(
+                sprintf(
+                    'utilisateur.temoin.%s@ordonnlink.test',
+                    $suffixe
+                )
+            )
+            ->setRoles([
+                'ROLE_PATIENT',
+            ])
+            ->setPassword(
+                'hash-test-utilisateur-temoin'
+            )
+            ->setActif(true);
+
+        $this->entityManager->persist(
+            $administrateur
+        );
+
+        $this->entityManager->persist(
+            $utilisateurCible
+        );
+
+        $this->entityManager->flush();
+
+        $idAdministrateur =
+            $administrateur->getIdUtilisateur();
+
+        $idUtilisateurCible =
+            $utilisateurCible->getIdUtilisateur();
+
+        if (
+            $idAdministrateur === null
+            || $idUtilisateurCible === null
+        ) {
+            self::fail(
+                'Les utilisateurs de test doivent être enregistrés.'
+            );
+        }
+
+        $connection = $this->entityManager
+            ->getConnection();
+
+        $nombreUtilisateursAvant = (int) $connection->fetchOne(
+            'SELECT COUNT(*) FROM utilisateur'
+        );
+
+        $this->client->loginUser(
+            $administrateur,
+            'main'
+        );
+
+        /*
+     * Initialise la session HTTP du compte administrateur.
+     */
+        $crawler = $this->client->request(
+            'GET',
+            '/admin/utilisateurs'
+        );
+
+        self::assertResponseIsSuccessful();
+
+        /*
+     * Le template ne doit pas proposer de formulaire pour
+     * le compte administrateur actuellement connecté.
+     */
+        $urlBasculeAdministrateur = sprintf(
+            '/admin/utilisateurs/%d/basculer-etat',
+            $idAdministrateur
+        );
+
+        self::assertCount(
+            0,
+            $crawler->filter(
+                sprintf(
+                    'form[action="%s"]',
+                    $urlBasculeAdministrateur
+                )
+            )
+        );
+
+        /*
+     * Un véritable jeton CSRF est récupéré auprès du
+     * gestionnaire Symfony pour tester la protection
+     * métier du contrôleur, et non un refus CSRF.
+     */
+        $gestionnaireCsrf = static::getContainer()->get(
+            'security.csrf.token_manager'
+        );
+
+        $container = static::getContainer();
+
+        $requestStack = $container->get(
+            'request_stack'
+        );
+
+        $gestionnaireCsrf = $container->get(
+            'security.csrf.token_manager'
+        );
+
+        $identifiantCsrf = sprintf(
+            'toggle-user-%d',
+            $idAdministrateur
+        );
+
+        /*
+ * Après la réponse HTTP, Symfony a retiré la requête
+ * courante de la RequestStack. Le test la rattache
+ * temporairement afin que le gestionnaire CSRF puisse
+ * utiliser la véritable session du navigateur.
+ */
+        $requeteCourante = $this->client->getRequest();
+
+        $requestStack->push(
+            $requeteCourante
+        );
+
+        try {
+            $jetonCsrf = $gestionnaireCsrf
+                ->getToken(
+                    $identifiantCsrf
+                )
+                ->getValue();
+
+            /*
+     * Le jeton vient d’être ajouté à la session.
+     * Sa sauvegarde est nécessaire pour que la requête
+     * POST suivante puisse le retrouver et le valider.
+     */
+            $requeteCourante
+                ->getSession()
+                ->save();
+        } finally {
+            $requestStack->pop();
+        }
+
+        self::assertNotSame(
+            '',
+            $jetonCsrf
+        );
+
+        /*
+     * Tentative POST directe sur le compte connecté.
+     */
+        $this->client->request(
+            'POST',
+            $urlBasculeAdministrateur,
+            [
+                '_token' => $jetonCsrf,
+            ]
+        );
+
+        self::assertResponseRedirects(
+            '/admin/utilisateurs'
+        );
+
+        $this->client->followRedirect();
+
+        self::assertResponseIsSuccessful();
+
+        self::assertSelectorTextContains(
+            'body',
+            'Vous ne pouvez pas désactiver votre propre compte.'
+        );
+
+        /*
+     * Le compte administrateur doit rester actif.
+     */
+        $etatAdministrateur = (int) $connection->fetchOne(
+            <<<'SQL'
+            SELECT actif
+            FROM utilisateur
+            WHERE idUtilisateur = :administrateur
+        SQL,
+            [
+                'administrateur' => $idAdministrateur,
+            ]
+        );
+
+        self::assertSame(
+            1,
+            $etatAdministrateur
+        );
+
+        /*
+     * Le compte témoin ne doit pas être modifié.
+     */
+        $etatUtilisateurCible = (int) $connection->fetchOne(
+            <<<'SQL'
+            SELECT actif
+            FROM utilisateur
+            WHERE idUtilisateur = :utilisateur
+        SQL,
             [
                 'utilisateur' => $idUtilisateurCible,
             ]
         );
 
-    self::assertIsArray(
-        $utilisateurCibleApres
-    );
+        self::assertSame(
+            1,
+            $etatUtilisateurCible
+        );
 
-    self::assertSame(
-        (string) $utilisateurCible->getEmail(),
-        (string) $utilisateurCibleApres['email']
-    );
+        /*
+     * Aucun utilisateur ne doit être créé ou supprimé.
+     */
+        self::assertSame(
+            $nombreUtilisateursAvant,
+            (int) $connection->fetchOne(
+                'SELECT COUNT(*) FROM utilisateur'
+            )
+        );
 
-    self::assertSame(
-        1,
-        (int) $utilisateurCibleApres['actif']
-    );
+        $administrateurApres = $connection->fetchAssociative(
+            <<<'SQL'
+            SELECT
+                email,
+                roles,
+                actif
+            FROM utilisateur
+            WHERE idUtilisateur = :administrateur
+            LIMIT 1
+        SQL,
+            [
+                'administrateur' => $idAdministrateur,
+            ]
+        );
 
-    self::assertStringContainsString(
-        'ROLE_PATIENT',
-        (string) $utilisateurCibleApres['roles']
-    );
+        self::assertIsArray(
+            $administrateurApres
+        );
 
-    self::assertSame(
-        'ordonnlink_test',
-        (string) $connection->fetchOne(
-            'SELECT DATABASE()'
-        )
-    );
-}
+        self::assertSame(
+            (string) $administrateur->getEmail(),
+            (string) $administrateurApres['email']
+        );
+
+        self::assertSame(
+            1,
+            (int) $administrateurApres['actif']
+        );
+
+        self::assertStringContainsString(
+            'ROLE_ADMIN',
+            (string) $administrateurApres['roles']
+        );
+
+        self::assertSame(
+            'ordonnlink_test',
+            (string) $connection->fetchOne(
+                'SELECT DATABASE()'
+            )
+        );
+    }
 }
