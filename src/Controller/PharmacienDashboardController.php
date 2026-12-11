@@ -2,8 +2,10 @@
 
 namespace App\Controller;
 
+use App\Entity\Utilisateur;
 use App\Repository\OrdonnanceRepository;
 use App\Security\Voter\OrdonnanceVoter;
+use App\Service\PriseEnChargeService;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -21,7 +23,8 @@ final class PharmacienDashboardController extends AbstractController
     )]
     public function index(
         Request $request,
-        OrdonnanceRepository $ordonnanceRepository
+        OrdonnanceRepository $ordonnanceRepository,
+        PriseEnChargeService $priseEnChargeService
     ): Response {
         $qrCode = trim(
             (string) $request->query->get(
@@ -31,8 +34,8 @@ final class PharmacienDashboardController extends AbstractController
         );
 
         /*
-         * Sans recherche, le tableau de bord est
-         * simplement affiché.
+         * Sans recherche, le tableau de bord est simplement
+         * affiché et aucune vérification n’est journalisée.
          */
         if ($qrCode === '') {
             return $this->render(
@@ -49,8 +52,11 @@ final class PharmacienDashboardController extends AbstractController
             );
 
         /*
-         * Le repository retourne null lorsque le format
-         * est incorrect ou lorsque le QR Code est inconnu.
+         * Le repository retourne null lorsque le format est
+         * incorrect ou lorsque le QR Code est inconnu.
+         *
+         * Aucune ordonnance fiable ne peut alors être
+         * associée à un journal d’activité.
          */
         if ($ordonnance === null) {
             $this->addFlash(
@@ -69,9 +75,34 @@ final class PharmacienDashboardController extends AbstractController
             );
         }
 
+        $utilisateur = $this->getUser();
+
+        if (!$utilisateur instanceof Utilisateur) {
+            throw $this->createAccessDeniedException(
+                'Utilisateur non authentifié.'
+            );
+        }
+
+        /*
+         * Une ordonnance a réellement été retrouvée.
+         * La vérification QR est donc journalisée avant
+         * l’évaluation de son caractère consultable ou
+         * délivrable.
+         *
+         * Une ordonnance expirée, archivée ou déjà délivrée
+         * doit pouvoir être identifiée comme telle dans la
+         * traçabilité, sans autoriser une nouvelle délivrance.
+         */
+        $priseEnChargeService->journaliserVerificationQr(
+            ordonnance: $ordonnance,
+            utilisateur: $utilisateur,
+            adresseIp: $request->getClientIp()
+        );
+
         /*
          * Une ordonnance expirée, archivée ou déjà délivrée
-         * ne doit pas être ouverte par le pharmacien.
+         * ne doit pas être ouverte dans la page médicale
+         * détaillée par le pharmacien.
          */
         if (
             !$this->isGranted(
@@ -95,8 +126,7 @@ final class PharmacienDashboardController extends AbstractController
             );
         }
 
-        $idOrdonnance =
-            $ordonnance->getIdOrdonnance();
+        $idOrdonnance = $ordonnance->getIdOrdonnance();
 
         if ($idOrdonnance === null) {
             throw $this->createNotFoundException(

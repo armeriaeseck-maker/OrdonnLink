@@ -37,6 +37,9 @@ final class PriseEnChargeService
     public const ACTION_MODIFICATION_ORDONNANCE =
     'MODIFICATION_ORDONNANCE';
 
+    public const ACTION_VERIFICATION_QR =
+    'VERIFICATION_QR_ORDONNANCE';
+
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly PriseEnChargePatientRepository $repository
@@ -303,6 +306,49 @@ final class PriseEnChargeService
             details: sprintf(
                 'Modification de l’ordonnance %d.',
                 $idOrdonnance
+            )
+        );
+
+        $this->entityManager->flush();
+    }
+
+    public function journaliserVerificationQr(
+        Ordonnance $ordonnance,
+        Utilisateur $utilisateur,
+        ?string $adresseIp = null
+    ): void {
+        $patient = $this->obtenirPatientOrdonnance(
+            $ordonnance
+        );
+
+        $idOrdonnance = $this->obtenirIdOrdonnance(
+            $ordonnance
+        );
+
+        $statut = strtoupper(
+            trim(
+                (string) $ordonnance->getStatut()
+            )
+        );
+
+        if ($statut === '') {
+            $statut = 'INCONNU';
+        }
+
+        $etatVerification = $ordonnance->estExpiree()
+            ? 'EXPIREE'
+            : $statut;
+
+        $this->journaliser(
+            action: self::ACTION_VERIFICATION_QR,
+            utilisateur: $utilisateur,
+            patient: $patient,
+            ordonnance: $ordonnance,
+            adresseIp: $adresseIp,
+            details: sprintf(
+                'Vérification QR de l’ordonnance %d. État constaté : %s.',
+                $idOrdonnance,
+                $etatVerification
             )
         );
 

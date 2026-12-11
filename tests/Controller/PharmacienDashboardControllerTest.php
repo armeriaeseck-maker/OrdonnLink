@@ -1070,20 +1070,57 @@ final class PharmacienDashboardControllerTest extends WebTestCase
         $ordonnance =
             $donnees['ordonnance'];
 
+        $patient =
+            $donnees['patient'];
+
         $idOrdonnance =
             $ordonnance->getIdOrdonnance();
+
+        $idPatient =
+            $patient->getIdPatient();
+
+        $idUtilisateurPharmacien =
+            $utilisateurPharmacien->getIdUtilisateur();
 
         $qrCode =
             $ordonnance->getQrCode();
 
         if (
             $idOrdonnance === null
+            || $idPatient === null
+            || $idUtilisateurPharmacien === null
             || $qrCode === null
         ) {
             self::fail(
-                'L’ordonnance de test doit être enregistrée avec un QR Code.'
+                'Les données de test doivent être enregistrées avec un QR Code.'
             );
         }
+
+        $connection = $this->entityManager
+            ->getConnection();
+
+        /*
+         * Aucune vérification QR ne doit exister avant
+         * l’exécution de la recherche.
+         */
+        $nombreJournauxAvant = (int) $connection->fetchOne(
+            <<<'SQL'
+                SELECT COUNT(*)
+                FROM journal_activite
+                WHERE action = :action
+                  AND fk_Ordonnance = :ordonnance
+            SQL,
+            [
+                'action' =>
+                    'VERIFICATION_QR_ORDONNANCE',
+                'ordonnance' => $idOrdonnance,
+            ]
+        );
+
+        self::assertSame(
+            0,
+            $nombreJournauxAvant
+        );
 
         $this->client->loginUser(
             $utilisateurPharmacien,
@@ -1091,10 +1128,10 @@ final class PharmacienDashboardControllerTest extends WebTestCase
         );
 
         /*
-     * Le QR Code est volontairement entouré d’espaces
-     * et converti en majuscules pour vérifier
-     * sa normalisation par le repository.
-     */
+         * Le QR Code est volontairement entouré d’espaces
+         * et converti en majuscules pour vérifier sa
+         * normalisation par le repository.
+         */
         $this->client->request(
             'GET',
             '/pharmacien/dashboard',
@@ -1113,6 +1150,122 @@ final class PharmacienDashboardControllerTest extends WebTestCase
             )
         );
 
+        /*
+         * La recherche QR doit créer une trace avant la
+         * redirection vers la consultation détaillée.
+         */
+        $journal = $connection->fetchAssociative(
+            <<<'SQL'
+                SELECT
+                    action,
+                    adresseIp,
+                    details,
+                    fk_Utilisateur,
+                    fk_Patient,
+                    fk_Ordonnance
+                FROM journal_activite
+                WHERE action = :action
+                  AND fk_Ordonnance = :ordonnance
+                ORDER BY dateAction DESC
+                LIMIT 1
+            SQL,
+            [
+                'action' =>
+                    'VERIFICATION_QR_ORDONNANCE',
+                'ordonnance' => $idOrdonnance,
+            ]
+        );
+
+        self::assertIsArray(
+            $journal,
+            'Le journal de vérification QR doit exister.'
+        );
+
+        self::assertSame(
+            'VERIFICATION_QR_ORDONNANCE',
+            (string) $journal['action']
+        );
+
+        self::assertSame(
+            (string) $idUtilisateurPharmacien,
+            (string) $journal['fk_Utilisateur']
+        );
+
+        self::assertSame(
+            (string) $idPatient,
+            (string) $journal['fk_Patient']
+        );
+
+        self::assertSame(
+            (string) $idOrdonnance,
+            (string) $journal['fk_Ordonnance']
+        );
+
+        self::assertNotSame(
+            '',
+            trim(
+                (string) $journal['adresseIp']
+            )
+        );
+
+        $details = (string) $journal['details'];
+
+        self::assertStringContainsString(
+            sprintf(
+                'Vérification QR de l’ordonnance %d.',
+                $idOrdonnance
+            ),
+            $details
+        );
+
+        self::assertStringContainsString(
+            'État constaté : ACTIVE.',
+            $details
+        );
+
+        /*
+         * Le journal ne doit contenir ni le jeton QR,
+         * ni le diagnostic, ni les informations médicales
+         * provenant de la prescription.
+         */
+        self::assertStringNotContainsString(
+            strtolower($qrCode),
+            strtolower($details)
+        );
+
+        self::assertStringNotContainsString(
+            'Médicament fictif',
+            $details
+        );
+
+        self::assertStringNotContainsString(
+            (string) $ordonnance->getDiagnostic(),
+            $details
+        );
+
+        $nombreJournauxApres = (int) $connection->fetchOne(
+            <<<'SQL'
+                SELECT COUNT(*)
+                FROM journal_activite
+                WHERE action = :action
+                  AND fk_Ordonnance = :ordonnance
+            SQL,
+            [
+                'action' =>
+                    'VERIFICATION_QR_ORDONNANCE',
+                'ordonnance' => $idOrdonnance,
+            ]
+        );
+
+        self::assertSame(
+            $nombreJournauxAvant + 1,
+            $nombreJournauxApres
+        );
+
+        /*
+         * L’ordonnance active doit ensuite rester
+         * consultable par le pharmacien.
+         */
         $this->client->followRedirect();
 
         self::assertResponseIsSuccessful();
@@ -1130,13 +1283,38 @@ final class PharmacienDashboardControllerTest extends WebTestCase
             'Médicament fictif'
         );
 
+        /*
+         * La consultation après redirection ne doit pas
+         * produire une deuxième vérification QR.
+         */
+        $nombreJournauxFinal = (int) $connection->fetchOne(
+            <<<'SQL'
+                SELECT COUNT(*)
+                FROM journal_activite
+                WHERE action = :action
+                  AND fk_Ordonnance = :ordonnance
+            SQL,
+            [
+                'action' =>
+                    'VERIFICATION_QR_ORDONNANCE',
+                'ordonnance' => $idOrdonnance,
+            ]
+        );
+
+        self::assertSame(
+            $nombreJournauxApres,
+            $nombreJournauxFinal
+        );
+
+        /*
+         * Protection finale contre une exécution
+         * dans la base de développement.
+         */
         self::assertSame(
             'ordonnlink_test',
-            (string) $this->entityManager
-                ->getConnection()
-                ->fetchOne(
-                    'SELECT DATABASE()'
-                )
+            (string) $connection->fetchOne(
+                'SELECT DATABASE()'
+            )
         );
     }
     public function testRechercheQrMalFormeAfficheUneErreur(): void
