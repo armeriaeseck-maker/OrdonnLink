@@ -764,4 +764,243 @@ public function testSecondMedecinReactivePriseEnChargeSansCreerDoublon(): void
         )
     );
 }
+public function testSecondMedecinNePeutPasDemanderAvecJetonCsrfInvalide(): void
+{
+    $donnees = $this->dataFactory->creer();
+
+    $patient = $donnees['patient'];
+    $secondMedecin = $donnees['secondMedecin'];
+    $utilisateurSecondMedecin =
+        $donnees['utilisateurSecondMedecin'];
+
+    /*
+     * Suppression de la prise en charge créée par la factory
+     * afin de tester une véritable tentative de création.
+     */
+    $this->entityManager->remove(
+        $donnees['priseEnCharge']
+    );
+
+    $this->entityManager->flush();
+
+    $idPatient = $patient->getIdPatient();
+    $idMedecin = $secondMedecin->getIdMedecin();
+    $idUtilisateurSecondMedecin =
+        $utilisateurSecondMedecin->getIdUtilisateur();
+
+    if (
+        $idPatient === null
+        || $idMedecin === null
+        || $idUtilisateurSecondMedecin === null
+    ) {
+        self::fail(
+            'Les données de test doivent être enregistrées.'
+        );
+    }
+
+    $connection = $this->entityManager
+        ->getConnection();
+
+    $nombrePatientsAvant = (int) $connection->fetchOne(
+        'SELECT COUNT(*) FROM patient'
+    );
+
+    $nombrePrisesEnChargeAvant = (int) $connection->fetchOne(
+        <<<'SQL'
+            SELECT COUNT(*)
+            FROM prise_en_charge_patient
+            WHERE fk_Medecin = :medecin
+              AND fk_Patient = :patient
+        SQL,
+        [
+            'medecin' => $idMedecin,
+            'patient' => $idPatient,
+        ]
+    );
+
+    self::assertSame(
+        0,
+        $nombrePrisesEnChargeAvant
+    );
+
+    $nombreDemandesAvant = (int) $connection->fetchOne(
+        <<<'SQL'
+            SELECT COUNT(*)
+            FROM journal_activite
+            WHERE action = 'DEMANDE_PRISE_EN_CHARGE'
+              AND fk_Utilisateur = :utilisateur
+              AND fk_Patient = :patient
+        SQL,
+        [
+            'utilisateur' => $idUtilisateurSecondMedecin,
+            'patient' => $idPatient,
+        ]
+    );
+
+    $nombreReactivationsAvant = (int) $connection->fetchOne(
+        <<<'SQL'
+            SELECT COUNT(*)
+            FROM journal_activite
+            WHERE action = 'REACTIVATION_PRISE_EN_CHARGE'
+              AND fk_Utilisateur = :utilisateur
+              AND fk_Patient = :patient
+        SQL,
+        [
+            'utilisateur' => $idUtilisateurSecondMedecin,
+            'patient' => $idPatient,
+        ]
+    );
+
+    $this->client->loginUser(
+        $utilisateurSecondMedecin,
+        'main'
+    );
+
+    /*
+     * Initialise une véritable session HTTP.
+     */
+    $this->client->request(
+        'GET',
+        '/medecin/dashboard?recherche=Patient'
+    );
+
+    self::assertResponseIsSuccessful();
+
+    /*
+     * Tentative de demande avec un faux jeton CSRF.
+     */
+    $this->client->request(
+        'POST',
+        sprintf(
+            '/medecin/patient/%d/prise-en-charge/demander',
+            $idPatient
+        ),
+        [
+            '_token' => 'jeton-csrf-invalide',
+        ]
+    );
+
+    self::assertResponseStatusCodeSame(
+        403
+    );
+
+    /*
+     * Aucune prise en charge ne doit être créée.
+     */
+    $nombrePrisesEnChargeApres = (int) $connection->fetchOne(
+        <<<'SQL'
+            SELECT COUNT(*)
+            FROM prise_en_charge_patient
+            WHERE fk_Medecin = :medecin
+              AND fk_Patient = :patient
+        SQL,
+        [
+            'medecin' => $idMedecin,
+            'patient' => $idPatient,
+        ]
+    );
+
+    self::assertSame(
+        $nombrePrisesEnChargeAvant,
+        $nombrePrisesEnChargeApres
+    );
+
+    self::assertSame(
+        0,
+        $nombrePrisesEnChargeApres
+    );
+
+    /*
+     * Aucun patient ne doit être créé en doublon.
+     */
+    self::assertSame(
+        $nombrePatientsAvant,
+        (int) $connection->fetchOne(
+            'SELECT COUNT(*) FROM patient'
+        )
+    );
+
+    /*
+     * Aucun journal de première demande ne doit être ajouté.
+     */
+    $nombreDemandesApres = (int) $connection->fetchOne(
+        <<<'SQL'
+            SELECT COUNT(*)
+            FROM journal_activite
+            WHERE action = 'DEMANDE_PRISE_EN_CHARGE'
+              AND fk_Utilisateur = :utilisateur
+              AND fk_Patient = :patient
+        SQL,
+        [
+            'utilisateur' => $idUtilisateurSecondMedecin,
+            'patient' => $idPatient,
+        ]
+    );
+
+    self::assertSame(
+        $nombreDemandesAvant,
+        $nombreDemandesApres
+    );
+
+    /*
+     * Aucun journal de réactivation ne doit être ajouté.
+     */
+    $nombreReactivationsApres = (int) $connection->fetchOne(
+        <<<'SQL'
+            SELECT COUNT(*)
+            FROM journal_activite
+            WHERE action = 'REACTIVATION_PRISE_EN_CHARGE'
+              AND fk_Utilisateur = :utilisateur
+              AND fk_Patient = :patient
+        SQL,
+        [
+            'utilisateur' => $idUtilisateurSecondMedecin,
+            'patient' => $idPatient,
+        ]
+    );
+
+    self::assertSame(
+        $nombreReactivationsAvant,
+        $nombreReactivationsApres
+    );
+
+    /*
+     * Les comptes et profils concernés doivent rester présents.
+     */
+    self::assertSame(
+        1,
+        (int) $connection->fetchOne(
+            <<<'SQL'
+                SELECT COUNT(*)
+                FROM utilisateur
+                WHERE idUtilisateur = :utilisateur
+                  AND actif = 1
+            SQL,
+            [
+                'utilisateur' => $idUtilisateurSecondMedecin,
+            ]
+        )
+    );
+
+    self::assertSame(
+        1,
+        (int) $connection->fetchOne(
+            <<<'SQL'
+                SELECT COUNT(*)
+                FROM patient
+                WHERE idPatient = :patient
+            SQL,
+            [
+                'patient' => $idPatient,
+            ]
+        )
+    );
+
+    self::assertSame(
+        'ordonnlink_test',
+        (string) $connection->fetchOne(
+            'SELECT DATABASE()'
+        )
+    );
+}
 }
