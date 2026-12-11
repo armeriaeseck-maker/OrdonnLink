@@ -813,4 +813,322 @@ public function testPrescripteurNePeutPasModifierOrdonnanceDelivree(): void
         )
     );
 }
+public function testPrescripteurNePeutPasModifierOrdonnanceArchivee(): void
+{
+    $donnees = $this->dataFactory->creer(
+        statutOrdonnance: 'ARCHIVEE'
+    );
+
+    $utilisateurPrescripteur =
+        $donnees['utilisateurPrescripteur'];
+
+    $ordonnance =
+        $donnees['ordonnance'];
+
+    $prescription =
+        $donnees['prescription'];
+
+    $idUtilisateurPrescripteur =
+        $utilisateurPrescripteur->getIdUtilisateur();
+
+    $idOrdonnance =
+        $ordonnance->getIdOrdonnance();
+
+    $idPrescription =
+        $prescription->getIdPrescription();
+
+    $nomPdf =
+        $ordonnance->getFichierPDF();
+
+    if (
+        $idUtilisateurPrescripteur === null
+        || $idOrdonnance === null
+        || $idPrescription === null
+        || $nomPdf === null
+        || trim($nomPdf) === ''
+    ) {
+        self::fail(
+            'Les données de test doivent être enregistrées.'
+        );
+    }
+
+    /*
+     * Un véritable PDF est créé pour vérifier que
+     * le refus provient bien des droits d’accès.
+     */
+    $this->fichierPdfCree = $this->pdfGenerator->generer(
+        $ordonnance,
+        $prescription,
+        $nomPdf
+    );
+
+    self::assertTrue(
+        $this->pdfGenerator->existe(
+            $nomPdf
+        )
+    );
+
+    $cheminPdf = $this->pdfGenerator
+        ->obtenirCheminAbsolu(
+            $nomPdf
+        );
+
+    $contenuPdfAvant = file_get_contents(
+        $cheminPdf
+    );
+
+    self::assertIsString(
+        $contenuPdfAvant
+    );
+
+    self::assertNotSame(
+        '',
+        $contenuPdfAvant
+    );
+
+    $connection = $this->entityManager
+        ->getConnection();
+
+    /*
+     * Les valeurs métier sont enregistrées avant
+     * la tentative de modification.
+     */
+    $ordonnanceAvant = $connection->fetchAssociative(
+        <<<'SQL'
+            SELECT
+                statut,
+                diagnostic,
+                dateExpiration,
+                fichierPDF,
+                fk_Medecin,
+                fk_Patient
+            FROM ordonnance
+            WHERE idOrdonnance = :ordonnance
+            LIMIT 1
+        SQL,
+        [
+            'ordonnance' => $idOrdonnance,
+        ]
+    );
+
+    self::assertIsArray(
+        $ordonnanceAvant
+    );
+
+    $prescriptionAvant = $connection->fetchAssociative(
+        <<<'SQL'
+            SELECT
+                nomMedicament,
+                dosage,
+                posologie,
+                dureeTraitement,
+                quantite,
+                instruction,
+                fk_Ordonnance
+            FROM prescription
+            WHERE idPrescription = :prescription
+            LIMIT 1
+        SQL,
+        [
+            'prescription' => $idPrescription,
+        ]
+    );
+
+    self::assertIsArray(
+        $prescriptionAvant
+    );
+
+    $nombreOrdonnancesAvant = (int) $connection->fetchOne(
+        'SELECT COUNT(*) FROM ordonnance'
+    );
+
+    $nombrePrescriptionsAvant = (int) $connection->fetchOne(
+        'SELECT COUNT(*) FROM prescription'
+    );
+
+    $nombreJournauxAvant = (int) $connection->fetchOne(
+        <<<'SQL'
+            SELECT COUNT(*)
+            FROM journal_activite
+            WHERE action = :action
+              AND fk_Ordonnance = :ordonnance
+        SQL,
+        [
+            'action' => self::ACTION_MODIFICATION,
+            'ordonnance' => $idOrdonnance,
+        ]
+    );
+
+    $this->client->loginUser(
+        $utilisateurPrescripteur,
+        'main'
+    );
+
+    /*
+     * Une ordonnance ARCHIVEE ne peut pas être modifiée,
+     * y compris par son médecin prescripteur.
+     */
+    $this->client->request(
+        'GET',
+        sprintf(
+            '/medecin/ordonnances/%d/modifier',
+            $idOrdonnance
+        )
+    );
+
+    self::assertResponseStatusCodeSame(
+        403
+    );
+
+    /*
+     * Les données sont relues directement depuis la base.
+     */
+    $ordonnanceApres = $connection->fetchAssociative(
+        <<<'SQL'
+            SELECT
+                statut,
+                diagnostic,
+                dateExpiration,
+                fichierPDF,
+                fk_Medecin,
+                fk_Patient
+            FROM ordonnance
+            WHERE idOrdonnance = :ordonnance
+            LIMIT 1
+        SQL,
+        [
+            'ordonnance' => $idOrdonnance,
+        ]
+    );
+
+    self::assertIsArray(
+        $ordonnanceApres
+    );
+
+    self::assertSame(
+        $ordonnanceAvant,
+        $ordonnanceApres
+    );
+
+    self::assertSame(
+        'ARCHIVEE',
+        (string) $ordonnanceApres['statut']
+    );
+
+    $prescriptionApres = $connection->fetchAssociative(
+        <<<'SQL'
+            SELECT
+                nomMedicament,
+                dosage,
+                posologie,
+                dureeTraitement,
+                quantite,
+                instruction,
+                fk_Ordonnance
+            FROM prescription
+            WHERE idPrescription = :prescription
+            LIMIT 1
+        SQL,
+        [
+            'prescription' => $idPrescription,
+        ]
+    );
+
+    self::assertIsArray(
+        $prescriptionApres
+    );
+
+    self::assertSame(
+        $prescriptionAvant,
+        $prescriptionApres
+    );
+
+    /*
+     * Aucune entité supplémentaire ne doit être créée.
+     */
+    self::assertSame(
+        $nombreOrdonnancesAvant,
+        (int) $connection->fetchOne(
+            'SELECT COUNT(*) FROM ordonnance'
+        )
+    );
+
+    self::assertSame(
+        $nombrePrescriptionsAvant,
+        (int) $connection->fetchOne(
+            'SELECT COUNT(*) FROM prescription'
+        )
+    );
+
+    /*
+     * Aucun journal de modification ne doit être ajouté.
+     */
+    $nombreJournauxApres = (int) $connection->fetchOne(
+        <<<'SQL'
+            SELECT COUNT(*)
+            FROM journal_activite
+            WHERE action = :action
+              AND fk_Ordonnance = :ordonnance
+        SQL,
+        [
+            'action' => self::ACTION_MODIFICATION,
+            'ordonnance' => $idOrdonnance,
+        ]
+    );
+
+    self::assertSame(
+        $nombreJournauxAvant,
+        $nombreJournauxApres
+    );
+
+    $nombreJournauxUtilisateur = (int) $connection->fetchOne(
+        <<<'SQL'
+            SELECT COUNT(*)
+            FROM journal_activite
+            WHERE action = :action
+              AND fk_Utilisateur = :utilisateur
+              AND fk_Ordonnance = :ordonnance
+        SQL,
+        [
+            'action' => self::ACTION_MODIFICATION,
+            'utilisateur' => $idUtilisateurPrescripteur,
+            'ordonnance' => $idOrdonnance,
+        ]
+    );
+
+    self::assertSame(
+        0,
+        $nombreJournauxUtilisateur
+    );
+
+    /*
+     * Le PDF doit rester présent et strictement identique.
+     */
+    self::assertTrue(
+        $this->pdfGenerator->existe(
+            $nomPdf
+        )
+    );
+
+    $contenuPdfApres = file_get_contents(
+        $cheminPdf
+    );
+
+    self::assertIsString(
+        $contenuPdfApres
+    );
+
+    self::assertSame(
+        hash('sha256', $contenuPdfAvant),
+        hash('sha256', $contenuPdfApres)
+    );
+
+    self::assertSame(
+        'ordonnlink_test',
+        (string) $connection->fetchOne(
+            'SELECT DATABASE()'
+        )
+    );
+}
+
 }
