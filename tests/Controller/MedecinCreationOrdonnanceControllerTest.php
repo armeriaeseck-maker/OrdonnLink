@@ -96,7 +96,8 @@ final class MedecinCreationOrdonnanceControllerTest extends WebTestCase
         $patient = $donnees['patient'];
         $secondMedecin = $donnees['secondMedecin'];
         $ordonnanceInitiale = $donnees['ordonnance'];
-        $utilisateurSecondMedecin = $donnees['utilisateurSecondMedecin'];
+        $utilisateurSecondMedecin =
+            $donnees['utilisateurSecondMedecin'];
 
         $idPatient = $this->idObligatoire(
             $patient->getIdPatient()
@@ -188,7 +189,8 @@ final class MedecinCreationOrdonnanceControllerTest extends WebTestCase
 
         self::assertNotSame(
             '',
-            (string) $formulaire['ordonnance[_token]']->getValue()
+            (string) $formulaire['ordonnance[_token]']
+                ->getValue()
         );
 
         $this->client->submit(
@@ -288,9 +290,10 @@ final class MedecinCreationOrdonnanceControllerTest extends WebTestCase
          * L’ordonnance initiale reste attribuée au premier
          * médecin et n’est pas transformée par la création.
          */
-        $ordonnanceInitialeRechargee = $repositoryOrdonnance->find(
-            $idOrdonnanceInitiale
-        );
+        $ordonnanceInitialeRechargee =
+            $repositoryOrdonnance->find(
+                $idOrdonnanceInitiale
+            );
 
         self::assertInstanceOf(
             Ordonnance::class,
@@ -393,6 +396,11 @@ final class MedecinCreationOrdonnanceControllerTest extends WebTestCase
             trim($identifiantQr)
         );
 
+        self::assertMatchesRegularExpression(
+            '/^[a-f0-9]{32}$/',
+            $identifiantQr
+        );
+
         $this->cheminQrCree = sprintf(
             '/uploads/qrcodes/ordonnance-%s.png',
             $identifiantQr
@@ -408,6 +416,34 @@ final class MedecinCreationOrdonnanceControllerTest extends WebTestCase
 
         self::assertFileExists(
             $cheminQrAbsolu
+        );
+
+        /*
+         * Le PDF généré doit contenir au moins une image.
+         * Dans ce parcours, cette image correspond au QR Code
+         * préparé avant la génération du document.
+         */
+        $cheminPdfAbsolu = $this->pdfGenerator
+            ->obtenirCheminAbsolu(
+                $fichierPdf
+            );
+
+        self::assertFileExists(
+            $cheminPdfAbsolu
+        );
+
+        $contenuPdf = file_get_contents(
+            $cheminPdfAbsolu
+        );
+
+        self::assertNotFalse(
+            $contenuPdf
+        );
+
+        self::assertStringContainsString(
+            '/Subtype /Image',
+            $contenuPdf,
+            'Le PDF doit contenir l’image du QR Code.'
         );
 
         /*

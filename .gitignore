@@ -20,3 +20,6 @@
 ###< symfony/asset-mapper ###
 
 /database/schema_ordonnlink_test.sql
+
+# QR Codes générés par OrdonnLink
+/public/uploads/qrcodes/

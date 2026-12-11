@@ -12,12 +12,17 @@ final class OrdonnancePdfGenerator
 {
     private string $repertoirePdfPrive;
 
+    private string $repertoireQrCodes;
+
     public function __construct(
         private readonly Environment $twig,
         string $projectDir
     ) {
         $this->repertoirePdfPrive =
             $projectDir . '/var/storage/ordonnances';
+
+        $this->repertoireQrCodes =
+            $projectDir . '/public/uploads/qrcodes';
     }
 
     public function generer(
@@ -31,11 +36,20 @@ final class OrdonnancePdfGenerator
             $nomFichier
         );
 
+        /*
+         * Le QR Code est converti en URI Base64 afin que
+         * Dompdf puisse l’intégrer sans accès distant.
+         */
+        $qrCodeDataUri = $this->obtenirQrCodeDataUri(
+            $ordonnance
+        );
+
         $html = $this->twig->render(
             'pdf/ordonnance.html.twig',
             [
                 'ordonnance' => $ordonnance,
                 'prescription' => $prescription,
+                'qrCodeDataUri' => $qrCodeDataUri,
             ]
         );
 
@@ -103,6 +117,62 @@ final class OrdonnancePdfGenerator
         if (is_file($cheminAbsolu)) {
             unlink($cheminAbsolu);
         }
+    }
+
+    private function obtenirQrCodeDataUri(
+        Ordonnance $ordonnance
+    ): ?string {
+        $identifiantQr = strtolower(
+            trim(
+                (string) $ordonnance->getQrCode()
+            )
+        );
+
+        /*
+         * Le jeton utilisé par OrdonnLink est constitué
+         * exactement de 32 caractères hexadécimaux.
+         */
+        if (
+            preg_match(
+                '/^[a-f0-9]{32}$/',
+                $identifiantQr
+            ) !== 1
+        ) {
+            return null;
+        }
+
+        $nomFichierQr = sprintf(
+            'ordonnance-%s.png',
+            $identifiantQr
+        );
+
+        $cheminQr = $this->repertoireQrCodes
+            . DIRECTORY_SEPARATOR
+            . $nomFichierQr;
+
+        /*
+         * La compatibilité avec les anciens tests est
+         * conservée : un PDF peut encore être produit
+         * lorsque l’image QR n’a pas été préparée.
+         */
+        if (!is_file($cheminQr)) {
+            return null;
+        }
+
+        $contenuQr = file_get_contents(
+            $cheminQr
+        );
+
+        if ($contenuQr === false) {
+            throw new \RuntimeException(
+                'Impossible de lire l’image du QR Code.'
+            );
+        }
+
+        return sprintf(
+            'data:image/png;base64,%s',
+            base64_encode($contenuQr)
+        );
     }
 
     private function securiserNomFichier(
