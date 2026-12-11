@@ -109,6 +109,25 @@ class JournalActiviteRepository extends ServiceEntityRepository
             ->getResult();
     }
 
+    /**
+     * Retourne les journaux les plus récents pour
+     * la consultation par un administrateur.
+     *
+     * @return list<JournalActivite>
+     */
+    public function trouverRecents(
+        int $limite = self::LIMITE_HISTORIQUE
+    ): array {
+        return $this->findBy(
+            [],
+            [
+                'dateAction' => 'DESC',
+                'idJournalActivite' => 'DESC',
+            ],
+            $this->normaliserLimite($limite)
+        );
+    }
+
     private function normaliserLimite(int $limite): int
     {
         return max(

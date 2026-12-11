@@ -2,6 +2,7 @@
 
 namespace App\Controller;
 
+use App\Repository\JournalActiviteRepository;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -19,6 +20,23 @@ final class AdminDashboardController extends AbstractController
     {
         return $this->render(
             'admin_dashboard/index.html.twig'
+        );
+    }
+
+    #[Route(
+        '/admin/journaux',
+        name: 'app_admin_journal_index',
+        methods: ['GET']
+    )]
+    public function journaux(
+        JournalActiviteRepository $journalRepository
+    ): Response {
+        return $this->render(
+            'admin_dashboard/journaux.html.twig',
+            [
+                'journaux' =>
+                    $journalRepository->trouverRecents(),
+            ]
         );
     }
 }

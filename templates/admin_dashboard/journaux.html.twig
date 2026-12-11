@@ -1,0 +1,110 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}
+  Journaux d’activité | OrdonnLink
+{% endblock %}
+
+{% block body %}
+  <main>
+    <header>
+      <h1>Journaux d’activité</h1>
+
+      <p>
+        Consultation des événements récents enregistrés
+        par la plateforme.
+      </p>
+    </header>
+
+    <nav aria-label="Navigation administrateur">
+      <p>
+        <a href="{{ path('app_admin_dashboard') }}">
+          Retour au tableau de bord
+        </a>
+      </p>
+    </nav>
+
+    <section aria-labelledby="journaux-titre">
+      <h2 id="journaux-titre">
+        Événements récents
+      </h2>
+
+      {% if journaux is empty %}
+        <p>Aucun journal d’activité n’est disponible.</p>
+      {% else %}
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Date</th>
+                <th scope="col">Action</th>
+                <th scope="col">Utilisateur</th>
+                <th scope="col">Patient</th>
+                <th scope="col">Ordonnance</th>
+                <th scope="col">Adresse IP</th>
+                <th scope="col">Détails</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {% for journal in journaux %}
+                <tr>
+                  <td>
+                    {{ journal.dateAction|date(
+                      'd/m/Y H:i:s',
+                      'Europe/Paris'
+                    ) }}
+                  </td>
+
+                  <td>
+                    <strong>
+                      {{ journal.action ?? 'Action inconnue' }}
+                    </strong>
+                  </td>
+
+                  <td>
+                    {% if journal.utilisateur %}
+                      {{ journal.utilisateur.userIdentifier }}
+                    {% else %}
+                      Non renseigné
+                    {% endif %}
+                  </td>
+
+                  <td>
+                    {% if journal.patient %}
+                      {{ journal.patient.prenom }}
+                      {{ journal.patient.nom }}
+                    {% else %}
+                      Non concerné
+                    {% endif %}
+                  </td>
+
+                  <td>
+                    {% if journal.ordonnance %}
+                      N° {{ journal.ordonnance.idOrdonnance }}
+                    {% else %}
+                      Non concernée
+                    {% endif %}
+                  </td>
+
+                  <td>
+                    {{ journal.adresseIp ?? 'Non renseignée' }}
+                  </td>
+
+                  <td>
+                    {{ journal.details ?? 'Aucun détail' }}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% endif %}
+    </section>
+
+    <p>
+      <a href="{{ path('app_logout') }}">
+        Se déconnecter
+      </a>
+    </p>
+  </main>
+{% endblock %}
