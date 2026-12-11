@@ -1377,4 +1377,88 @@ final class PharmacienDashboardControllerTest extends WebTestCase
             )
         );
     }
+    public function testDashboardAfficheLeFormulaireDeRechercheQr(): void
+    {
+        $donnees = $this->dataFactory->creer();
+
+        $utilisateurPharmacien =
+            $donnees['utilisateurPharmacien'];
+
+        $this->client->loginUser(
+            $utilisateurPharmacien,
+            'main'
+        );
+
+        $crawler = $this->client->request(
+            'GET',
+            '/pharmacien/dashboard'
+        );
+
+        self::assertResponseIsSuccessful();
+
+        $formulaires = $crawler->filter(
+            'form[action="/pharmacien/dashboard"]'
+        );
+
+        self::assertCount(
+            1,
+            $formulaires
+        );
+
+        $formulaire = $formulaires->form();
+
+        self::assertSame(
+            'GET',
+            strtoupper(
+                $formulaire->getMethod()
+            )
+        );
+
+        self::assertTrue(
+            $formulaire->has('qrCode')
+        );
+
+        $champQr = $crawler->filter(
+            'input[name="qrCode"]'
+        );
+
+        self::assertCount(
+            1,
+            $champQr
+        );
+
+        self::assertSame(
+            '32',
+            $champQr->attr('minlength')
+        );
+
+        self::assertSame(
+            '32',
+            $champQr->attr('maxlength')
+        );
+
+        self::assertSame(
+            '[A-Fa-f0-9]{32}',
+            $champQr->attr('pattern')
+        );
+
+        self::assertTrue(
+            $champQr->getNode(0)
+                ->hasAttribute('required')
+        );
+
+        self::assertSelectorTextContains(
+            'button[type="submit"]',
+            'Rechercher l’ordonnance'
+        );
+
+        self::assertSame(
+            'ordonnlink_test',
+            (string) $this->entityManager
+                ->getConnection()
+                ->fetchOne(
+                    'SELECT DATABASE()'
+                )
+        );
+    }
 }
