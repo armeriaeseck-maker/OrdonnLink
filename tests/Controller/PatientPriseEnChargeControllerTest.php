@@ -597,4 +597,181 @@ final class PatientPriseEnChargeControllerTest extends WebTestCase
             )
         );
     }
+public function testPatientNePeutPasConfirmerAvecJetonCsrfInvalide(): void
+{
+    $donnees = $this->dataFactory->creer();
+
+    $utilisateurPatient =
+        $donnees['utilisateurPatient'];
+
+    $patient =
+        $donnees['patient'];
+
+    $priseEnCharge =
+        $donnees['priseEnCharge'];
+
+    $idUtilisateurPatient =
+        $utilisateurPatient->getIdUtilisateur();
+
+    $idPatient =
+        $patient->getIdPatient();
+
+    $idPriseEnCharge =
+        $priseEnCharge->getIdPriseEnChargePatient();
+
+    if (
+        $idUtilisateurPatient === null
+        || $idPatient === null
+        || $idPriseEnCharge === null
+    ) {
+        self::fail(
+            'Les données de test doivent être enregistrées.'
+        );
+    }
+
+    $this->client->loginUser(
+        $utilisateurPatient,
+        'main'
+    );
+
+    /*
+     * Initialise une véritable session HTTP
+     * pour le patient connecté.
+     */
+    $this->client->request(
+        'GET',
+        '/patient/dashboard'
+    );
+
+    self::assertResponseIsSuccessful();
+
+    /*
+     * La confirmation est volontairement envoyée
+     * avec un jeton CSRF incorrect.
+     */
+    $this->client->request(
+        'POST',
+        sprintf(
+            '/patient/prise-en-charge/%d/confirmer',
+            $idPriseEnCharge
+        ),
+        [
+            '_token' => 'jeton-csrf-invalide',
+        ]
+    );
+
+    self::assertResponseStatusCodeSame(
+        403
+    );
+
+    $connection = $this->entityManager
+        ->getConnection();
+
+    /*
+     * La prise en charge doit rester active,
+     * mais non autorisée.
+     */
+ 
+$priseEnChargeEnBase = $connection->fetchAssociative(
+    <<<'SQL'
+        SELECT
+            actif,
+            autorisationConfirmee,
+            dateAutorisation,
+            dateFin,
+            fk_Patient
+        FROM prise_en_charge_patient
+        WHERE idPriseEnChargePatient = :priseEnCharge
+        LIMIT 1
+    SQL,
+    [
+        'priseEnCharge' => $idPriseEnCharge,
+    ]
+);
+
+
+    self::assertIsArray(
+        $priseEnChargeEnBase
+    );
+
+    self::assertSame(
+        1,
+        (int) $priseEnChargeEnBase['actif']
+    );
+
+    self::assertSame(
+        0,
+        (int) $priseEnChargeEnBase[
+            'autorisationConfirmee'
+        ]
+    );
+
+    self::assertNull(
+        $priseEnChargeEnBase['dateAutorisation']
+    );
+
+    self::assertNull(
+        $priseEnChargeEnBase['dateFin']
+    );
+
+    self::assertSame(
+        (string) $idPatient,
+        (string) $priseEnChargeEnBase['fk_Patient']
+    );
+
+    /*
+     * Une tentative refusée ne doit créer aucun
+     * journal d’autorisation.
+     */
+    $nombreAutorisations = (int) $connection->fetchOne(
+        <<<'SQL'
+            SELECT COUNT(*)
+            FROM journal_activite
+            WHERE action = :action
+              AND fk_Utilisateur = :utilisateur
+              AND fk_Patient = :patient
+        SQL,
+        [
+            'action' => self::ACTION_AUTORISATION,
+            'utilisateur' => $idUtilisateurPatient,
+            'patient' => $idPatient,
+        ]
+    );
+
+    self::assertSame(
+        0,
+        $nombreAutorisations
+    );
+
+    /*
+     * La tentative ne doit pas non plus être enregistrée
+     * comme un refus métier du patient.
+     */
+    $nombreRefus = (int) $connection->fetchOne(
+        <<<'SQL'
+            SELECT COUNT(*)
+            FROM journal_activite
+            WHERE action = :action
+              AND fk_Utilisateur = :utilisateur
+              AND fk_Patient = :patient
+        SQL,
+        [
+            'action' => 'REFUS_PRISE_EN_CHARGE',
+            'utilisateur' => $idUtilisateurPatient,
+            'patient' => $idPatient,
+        ]
+    );
+
+    self::assertSame(
+        0,
+        $nombreRefus
+    );
+
+    self::assertSame(
+        'ordonnlink_test',
+        (string) $connection->fetchOne(
+            'SELECT DATABASE()'
+        )
+    );
+}
 }
