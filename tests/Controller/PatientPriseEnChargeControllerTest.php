@@ -1257,4 +1257,238 @@ final class PatientPriseEnChargeControllerTest extends WebTestCase
             )
         );
     }
+public function testPatientNePeutPasRefuserDeuxFoisLaMemePriseEnCharge(): void
+{
+    $donnees = $this->dataFactory->creer();
+
+    $utilisateurPatient =
+        $donnees['utilisateurPatient'];
+
+    $patient =
+        $donnees['patient'];
+
+    $priseEnCharge =
+        $donnees['priseEnCharge'];
+
+    $idUtilisateurPatient =
+        $utilisateurPatient->getIdUtilisateur();
+
+    $idPatient =
+        $patient->getIdPatient();
+
+    $idPriseEnCharge =
+        $priseEnCharge->getIdPriseEnChargePatient();
+
+    if (
+        $idUtilisateurPatient === null
+        || $idPatient === null
+        || $idPriseEnCharge === null
+    ) {
+        self::fail(
+            'Les données de test doivent être enregistrées.'
+        );
+    }
+
+    $this->client->loginUser(
+        $utilisateurPatient,
+        'main'
+    );
+
+    /*
+     * Récupération du formulaire réel de refus
+     * et de son jeton CSRF.
+     */
+    $crawler = $this->client->request(
+        'GET',
+        '/patient/dashboard'
+    );
+
+    self::assertResponseIsSuccessful();
+
+    $urlRefus = sprintf(
+        '/patient/prise-en-charge/%d/refuser',
+        $idPriseEnCharge
+    );
+
+    $formulaires = $crawler->filter(
+        sprintf(
+            'form[action="%s"]',
+            $urlRefus
+        )
+    );
+
+    self::assertCount(
+        1,
+        $formulaires
+    );
+
+    $formulaire = $formulaires->form();
+
+    self::assertSame(
+        'POST',
+        strtoupper(
+            $formulaire->getMethod()
+        )
+    );
+
+    $jetonCsrf = (string) $formulaire['_token']
+        ->getValue();
+
+    self::assertNotSame(
+        '',
+        $jetonCsrf
+    );
+
+    /*
+     * Premier refus autorisé.
+     */
+    $this->client->submit(
+        $formulaire
+    );
+
+    self::assertResponseRedirects(
+        '/patient/dashboard'
+    );
+
+    /*
+     * Le même refus est envoyé une deuxième fois.
+     * La prise en charge étant déjà clôturée, le
+     * contrôleur doit rediriger sans nouvel effet.
+     */
+    $this->client->request(
+        'POST',
+        $urlRefus,
+        [
+            '_token' => $jetonCsrf,
+        ]
+    );
+
+    self::assertResponseRedirects(
+        '/patient/dashboard'
+    );
+
+    $this->client->followRedirect();
+
+    self::assertResponseIsSuccessful();
+
+    /*
+     * La demande clôturée ne doit plus figurer
+     * parmi les demandes en attente.
+     */
+    self::assertSelectorNotExists(
+        sprintf(
+            'form[action="%s"]',
+            $urlRefus
+        )
+    );
+
+    $connection = $this->entityManager
+        ->getConnection();
+
+    /*
+     * La prise en charge doit rester clôturée
+     * et non autorisée.
+     */
+    $priseEnChargeEnBase =
+        $connection->fetchAssociative(
+            <<<'SQL'
+                SELECT
+                    actif,
+                    autorisationConfirmee,
+                    dateAutorisation,
+                    dateFin,
+                    fk_Patient
+                FROM prise_en_charge_patient
+                WHERE idPriseEnChargePatient = :priseEnCharge
+                LIMIT 1
+            SQL,
+            [
+                'priseEnCharge' => $idPriseEnCharge,
+            ]
+        );
+
+    self::assertIsArray(
+        $priseEnChargeEnBase
+    );
+
+    self::assertSame(
+        0,
+        (int) $priseEnChargeEnBase['actif']
+    );
+
+    self::assertSame(
+        0,
+        (int) $priseEnChargeEnBase[
+            'autorisationConfirmee'
+        ]
+    );
+
+    self::assertNull(
+        $priseEnChargeEnBase['dateAutorisation']
+    );
+
+    self::assertNotNull(
+        $priseEnChargeEnBase['dateFin']
+    );
+
+    self::assertSame(
+        (string) $idPatient,
+        (string) $priseEnChargeEnBase['fk_Patient']
+    );
+
+    /*
+     * Seul le premier refus doit avoir créé
+     * un journal REFUS_PRISE_EN_CHARGE.
+     */
+    $nombreRefus = (int) $connection->fetchOne(
+        <<<'SQL'
+            SELECT COUNT(*)
+            FROM journal_activite
+            WHERE action = :action
+              AND fk_Utilisateur = :utilisateur
+              AND fk_Patient = :patient
+        SQL,
+        [
+            'action' => 'REFUS_PRISE_EN_CHARGE',
+            'utilisateur' => $idUtilisateurPatient,
+            'patient' => $idPatient,
+        ]
+    );
+
+    self::assertSame(
+        1,
+        $nombreRefus
+    );
+
+    /*
+     * Aucun journal d’autorisation ne doit exister.
+     */
+    $nombreAutorisations = (int) $connection->fetchOne(
+        <<<'SQL'
+            SELECT COUNT(*)
+            FROM journal_activite
+            WHERE action = :action
+              AND fk_Utilisateur = :utilisateur
+              AND fk_Patient = :patient
+        SQL,
+        [
+            'action' => self::ACTION_AUTORISATION,
+            'utilisateur' => $idUtilisateurPatient,
+            'patient' => $idPatient,
+        ]
+    );
+
+    self::assertSame(
+        0,
+        $nombreAutorisations
+    );
+
+    self::assertSame(
+        'ordonnlink_test',
+        (string) $connection->fetchOne(
+            'SELECT DATABASE()'
+        )
+    );
+}
+
 }
