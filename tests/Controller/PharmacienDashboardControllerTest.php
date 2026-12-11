@@ -1465,7 +1465,27 @@ final class PharmacienDashboardControllerTest extends WebTestCase
 
         self::assertSelectorTextContains(
             'body',
-            'Cette ordonnance ne peut pas être consultée ou délivrée.'
+            'Ordonnance archivée'
+        );
+
+        self::assertSelectorTextContains(
+            'body',
+            'Cette ordonnance est archivée et ne peut pas être délivrée.'
+        );
+
+        self::assertSelectorTextContains(
+            '.badge--warning',
+            'ARCHIVEE'
+        );
+
+        self::assertSelectorTextNotContains(
+            'body',
+            (string) $ordonnance->getDiagnostic()
+        );
+
+        self::assertSelectorTextNotContains(
+            'body',
+            'Médicament fictif'
         );
 
         self::assertInputValueSame(
@@ -1473,19 +1493,15 @@ final class PharmacienDashboardControllerTest extends WebTestCase
             $qrCode
         );
 
-        /*
-     * La recherche refusée ne doit pas créer
-     * de délivrance ni modifier l’ordonnance.
-     */
         $connection = $this->entityManager
             ->getConnection();
 
         $nombreDelivrances = (int) $connection->fetchOne(
             <<<'SQL'
-            SELECT COUNT(*)
-            FROM delivrance
-            WHERE fk_Ordonnance = :ordonnance
-        SQL,
+                SELECT COUNT(*)
+                FROM delivrance
+                WHERE fk_Ordonnance = :ordonnance
+            SQL,
             [
                 'ordonnance' => $idOrdonnance,
             ]
@@ -1498,10 +1514,10 @@ final class PharmacienDashboardControllerTest extends WebTestCase
 
         $statutOrdonnance = $connection->fetchOne(
             <<<'SQL'
-            SELECT statut
-            FROM ordonnance
-            WHERE idOrdonnance = :ordonnance
-        SQL,
+                SELECT statut
+                FROM ordonnance
+                WHERE idOrdonnance = :ordonnance
+            SQL,
             [
                 'ordonnance' => $idOrdonnance,
             ]
@@ -1545,8 +1561,8 @@ final class PharmacienDashboardControllerTest extends WebTestCase
         }
 
         /*
-     * L’ordonnance reste ACTIVE, mais elle devient expirée.
-     */
+         * L’ordonnance reste ACTIVE, mais elle devient expirée.
+         */
         $ordonnance->setDateExpiration(
             new \DateTimeImmutable(
                 'yesterday'
@@ -1574,7 +1590,27 @@ final class PharmacienDashboardControllerTest extends WebTestCase
 
         self::assertSelectorTextContains(
             'body',
-            'Cette ordonnance ne peut pas être consultée ou délivrée.'
+            'Ordonnance expirée'
+        );
+
+        self::assertSelectorTextContains(
+            'body',
+            'Cette ordonnance a dépassé sa date d’expiration et ne peut pas être délivrée.'
+        );
+
+        self::assertSelectorTextContains(
+            '.badge--danger',
+            'EXPIREE'
+        );
+
+        self::assertSelectorTextNotContains(
+            'body',
+            (string) $ordonnance->getDiagnostic()
+        );
+
+        self::assertSelectorTextNotContains(
+            'body',
+            'Médicament fictif'
         );
 
         self::assertInputValueSame(
@@ -1587,10 +1623,10 @@ final class PharmacienDashboardControllerTest extends WebTestCase
 
         $nombreDelivrances = (int) $connection->fetchOne(
             <<<'SQL'
-            SELECT COUNT(*)
-            FROM delivrance
-            WHERE fk_Ordonnance = :ordonnance
-        SQL,
+                SELECT COUNT(*)
+                FROM delivrance
+                WHERE fk_Ordonnance = :ordonnance
+            SQL,
             [
                 'ordonnance' => $idOrdonnance,
             ]
@@ -1603,10 +1639,10 @@ final class PharmacienDashboardControllerTest extends WebTestCase
 
         $statutOrdonnance = $connection->fetchOne(
             <<<'SQL'
-            SELECT statut
-            FROM ordonnance
-            WHERE idOrdonnance = :ordonnance
-        SQL,
+                SELECT statut
+                FROM ordonnance
+                WHERE idOrdonnance = :ordonnance
+            SQL,
             [
                 'ordonnance' => $idOrdonnance,
             ]
@@ -1665,8 +1701,9 @@ final class PharmacienDashboardControllerTest extends WebTestCase
         );
 
         /*
-     * Première délivrance autorisée depuis le formulaire réel.
-     */
+         * Première délivrance autorisée depuis
+         * le formulaire réel.
+         */
         $crawler = $this->client->request(
             'GET',
             $urlConsultation
@@ -1695,9 +1732,10 @@ final class PharmacienDashboardControllerTest extends WebTestCase
         );
 
         /*
-     * La même ordonnance est ensuite recherchée par QR.
-     * Son statut DELIVREE doit empêcher sa consultation.
-     */
+         * La même ordonnance est ensuite recherchée par QR.
+         * Son état DELIVREE doit empêcher une autre
+         * délivrance et l’accès aux données médicales.
+         */
         $this->client->request(
             'GET',
             '/pharmacien/dashboard',
@@ -1712,7 +1750,27 @@ final class PharmacienDashboardControllerTest extends WebTestCase
 
         self::assertSelectorTextContains(
             'body',
-            'Cette ordonnance ne peut pas être consultée ou délivrée.'
+            'Ordonnance déjà délivrée'
+        );
+
+        self::assertSelectorTextContains(
+            'body',
+            'Une délivrance a déjà été enregistrée pour cette ordonnance.'
+        );
+
+        self::assertSelectorTextContains(
+            '.badge--neutral',
+            'DELIVREE'
+        );
+
+        self::assertSelectorTextNotContains(
+            'body',
+            (string) $ordonnance->getDiagnostic()
+        );
+
+        self::assertSelectorTextNotContains(
+            'body',
+            'Médicament fictif'
         );
 
         self::assertInputValueSame(
@@ -1725,10 +1783,10 @@ final class PharmacienDashboardControllerTest extends WebTestCase
 
         $nombreDelivrances = (int) $connection->fetchOne(
             <<<'SQL'
-            SELECT COUNT(*)
-            FROM delivrance
-            WHERE fk_Ordonnance = :ordonnance
-        SQL,
+                SELECT COUNT(*)
+                FROM delivrance
+                WHERE fk_Ordonnance = :ordonnance
+            SQL,
             [
                 'ordonnance' => $idOrdonnance,
             ]
@@ -1741,10 +1799,10 @@ final class PharmacienDashboardControllerTest extends WebTestCase
 
         $statutOrdonnance = $connection->fetchOne(
             <<<'SQL'
-            SELECT statut
-            FROM ordonnance
-            WHERE idOrdonnance = :ordonnance
-        SQL,
+                SELECT statut
+                FROM ordonnance
+                WHERE idOrdonnance = :ordonnance
+            SQL,
             [
                 'ordonnance' => $idOrdonnance,
             ]

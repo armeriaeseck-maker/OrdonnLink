@@ -37,56 +37,137 @@
             </a>
         </header>
 
-     <section>
-    <div class="section-header">
-        <div>
-            <p class="section-eyebrow">
-                Vérification
-            </p>
+        <section>
+            <div class="section-header">
+                <div>
+                    <p class="section-eyebrow">
+                        Vérification
+                    </p>
 
-            <h2>
-                Rechercher une ordonnance
-            </h2>
-        </div>
-    </div>
-
-    <div class="panel">
-        <form
-            method="get"
-            action="{{ path('app_pharmacien_dashboard') }}"
-        >
-            <div class="form-group">
-                <label for="qrCode">
-                    Identifiant du QR Code
-                </label>
-
-                <input
-                    type="text"
-                    id="qrCode"
-                    name="qrCode"
-                    value="{{ qrCodeRecherche|default('') }}"
-                    minlength="32"
-                    maxlength="32"
-                    pattern="[A-Fa-f0-9]{32}"
-                    autocomplete="off"
-                    required
-                >
-
-                <p class="text-muted">
-                    Saisissez ou scannez l’identifiant
-                    hexadécimal de 32 caractères présent
-                    dans le QR Code de l’ordonnance.
-                </p>
+                    <h2>
+                        Rechercher une ordonnance
+                    </h2>
+                </div>
             </div>
 
-            <button
-                type="submit"
-                class="button button--primary"
+            <div class="panel">
+                <form
+                    method="get"
+                    action="{{ path(
+                        'app_pharmacien_dashboard'
+                    ) }}"
+                >
+                    <div class="form-group">
+                        <label for="qrCode">
+                            Identifiant du QR Code
+                        </label>
+
+                        <input
+                            type="text"
+                            id="qrCode"
+                            name="qrCode"
+                            value="{{
+                                qrCodeRecherche|default('')
+                            }}"
+                            minlength="32"
+                            maxlength="32"
+                            pattern="[A-Fa-f0-9]{32}"
+                            autocomplete="off"
+                            required
+                        >
+
+                        <p class="text-muted">
+                            Saisissez ou scannez l’identifiant
+                            hexadécimal de 32 caractères présent
+                            dans le QR Code de l’ordonnance.
+                        </p>
+                    </div>
+
+                    <button
+                        type="submit"
+                        class="button button--primary"
+                    >
+                        Rechercher l’ordonnance
+                    </button>
+                </form>
+            </div>
+        </section>
+
+        {% if resultatVerification %}
+            <section
+                aria-labelledby="titre-resultat-verification"
             >
-                Rechercher l’ordonnance
-            </button>
-        </form>
-    </div>
-</section>
+                <div class="section-header">
+                    <div>
+                        <p class="section-eyebrow">
+                            Résultat
+                        </p>
+
+                        <h2 id="titre-resultat-verification">
+                            Résultat de la vérification
+                        </h2>
+                    </div>
+                </div>
+
+                <div class="panel">
+                    <p>
+                        <span
+                            class="badge badge--{{
+                                resultatVerification.badge
+                            }}"
+                        >
+                            {{ resultatVerification.etat }}
+                        </span>
+                    </p>
+
+                    <h3>
+                        {{ resultatVerification.titre }}
+                    </h3>
+
+                    <p>
+                        {{ resultatVerification.message }}
+                    </p>
+
+                    {% if
+                        resultatVerification.reference
+                        is not null
+                    %}
+                        <p>
+                            <strong>
+                                Référence interne :
+                            </strong>
+
+                            {{
+                                resultatVerification.reference
+                            }}
+                        </p>
+                    {% endif %}
+
+                    {% if
+                        resultatVerification.dateExpiration
+                        is not null
+                    %}
+                        <p>
+                            <strong>
+                                Date d’expiration :
+                            </strong>
+
+                            {{
+                                resultatVerification
+                                    .dateExpiration
+                                    |date('d/m/Y')
+                            }}
+                        </p>
+                    {% endif %}
+
+                    <p class="text-muted">
+                        Pour protéger les données de santé,
+                        aucune identité de patient, aucun
+                        diagnostic et aucune prescription ne
+                        sont affichés dans ce résultat.
+                    </p>
+                </div>
+            </section>
+        {% endif %}
     </main>
 {% endblock %}
