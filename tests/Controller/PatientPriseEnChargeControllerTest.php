@@ -1,0 +1,600 @@
+<?php
+
+namespace App\Tests\Controller;
+
+use App\Tests\Factory\OrdonnanceTestDataFactory;
+use App\Tests\Support\DatabaseTestHelper;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+
+final class PatientPriseEnChargeControllerTest extends WebTestCase
+{
+    private const ACTION_AUTORISATION =
+    'AUTORISATION_PRISE_EN_CHARGE';
+
+    private KernelBrowser $client;
+
+    private EntityManagerInterface $entityManager;
+
+    private OrdonnanceTestDataFactory $dataFactory;
+
+    protected function setUp(): void
+    {
+        $this->client = static::createClient();
+
+        /*
+         * Le noyau reste actif afin de pouvoir vérifier
+         * la base après les requêtes HTTP.
+         */
+        $this->client->disableReboot();
+
+        $container = static::getContainer();
+
+        $this->entityManager = $container->get(
+            EntityManagerInterface::class
+        );
+
+        DatabaseTestHelper::reconstruireSchema(
+            $this->entityManager
+        );
+
+        $this->dataFactory = new OrdonnanceTestDataFactory(
+            $this->entityManager
+        );
+    }
+
+    protected function tearDown(): void
+    {
+        if ($this->entityManager->isOpen()) {
+            $this->entityManager->clear();
+            $this->entityManager->close();
+        }
+
+        parent::tearDown();
+    }
+
+    public function testPatientConfirmePriseEnChargeEtJournalise(): void
+    {
+        /*
+         * Par défaut, la factory crée une prise en charge :
+         * - active ;
+         * - non encore autorisée.
+         */
+        $donnees = $this->dataFactory->creer();
+
+        $utilisateurPatient =
+            $donnees['utilisateurPatient'];
+
+        $patient =
+            $donnees['patient'];
+
+        $secondMedecin =
+            $donnees['secondMedecin'];
+
+        $priseEnCharge =
+            $donnees['priseEnCharge'];
+
+        $idUtilisateurPatient =
+            $utilisateurPatient->getIdUtilisateur();
+
+        $idPatient =
+            $patient->getIdPatient();
+
+        $idSecondMedecin =
+            $secondMedecin->getIdMedecin();
+
+        $idPriseEnCharge =
+            $priseEnCharge->getIdPriseEnChargePatient();
+
+        if (
+            $idUtilisateurPatient === null
+            || $idPatient === null
+            || $idSecondMedecin === null
+            || $idPriseEnCharge === null
+        ) {
+            self::fail(
+                'Les données de test doivent être enregistrées.'
+            );
+        }
+
+        $this->client->loginUser(
+            $utilisateurPatient,
+            'main'
+        );
+
+        /*
+         * Le dashboard doit afficher la demande en attente
+         * et les véritables formulaires Symfony.
+         */
+        $crawler = $this->client->request(
+            'GET',
+            '/patient/dashboard'
+        );
+
+        self::assertResponseIsSuccessful();
+
+        $urlConfirmation = sprintf(
+            '/patient/prise-en-charge/%d/confirmer',
+            $idPriseEnCharge
+        );
+
+        $formulaires = $crawler->filter(
+            sprintf(
+                'form[action="%s"]',
+                $urlConfirmation
+            )
+        );
+
+        self::assertCount(
+            1,
+            $formulaires,
+            'Le formulaire de confirmation doit être affiché.'
+        );
+
+        $formulaire = $formulaires->form();
+
+        self::assertSame(
+            'POST',
+            strtoupper(
+                $formulaire->getMethod()
+            )
+        );
+
+        self::assertTrue(
+            $formulaire->has('_token')
+        );
+
+        self::assertNotSame(
+            '',
+            (string) $formulaire['_token']
+                ->getValue()
+        );
+
+        /*
+         * Le véritable formulaire rendu est soumis.
+         */
+        $this->client->submit(
+            $formulaire
+        );
+
+        self::assertResponseRedirects(
+            '/patient/dashboard'
+        );
+
+        $this->client->followRedirect();
+
+        self::assertResponseIsSuccessful();
+
+        /*
+         * La demande confirmée ne doit plus être affichée
+         * dans la liste des demandes en attente.
+         */
+        self::assertSelectorNotExists(
+            sprintf(
+                'form[action="%s"]',
+                $urlConfirmation
+            )
+        );
+
+        $connection = $this->entityManager
+            ->getConnection();
+
+        /*
+         * Vérification de l’autorisation en base.
+         */
+        $priseEnChargeEnBase =
+            $connection->fetchAssociative(
+                <<<'SQL'
+                    SELECT
+                        actif,
+                        autorisationConfirmee,
+                        dateAutorisation,
+                        dateFin,
+                        fk_Medecin,
+                        fk_Patient
+                    FROM prise_en_charge_patient
+                    WHERE idPriseEnChargePatient = :priseEnCharge
+                    LIMIT 1
+                SQL,
+                [
+                    'priseEnCharge' => $idPriseEnCharge,
+                ]
+            );
+
+        self::assertIsArray(
+            $priseEnChargeEnBase
+        );
+
+        self::assertSame(
+            1,
+            (int) $priseEnChargeEnBase['actif']
+        );
+
+        self::assertSame(
+            1,
+            (int) $priseEnChargeEnBase['autorisationConfirmee']
+        );
+
+        self::assertNotNull(
+            $priseEnChargeEnBase['dateAutorisation']
+        );
+
+        self::assertNull(
+            $priseEnChargeEnBase['dateFin']
+        );
+
+        self::assertSame(
+            (string) $idSecondMedecin,
+            (string) $priseEnChargeEnBase['fk_Medecin']
+        );
+
+        self::assertSame(
+            (string) $idPatient,
+            (string) $priseEnChargeEnBase['fk_Patient']
+        );
+
+        /*
+         * Une confirmation réussie doit créer exactement
+         * un journal d’autorisation.
+         */
+        $journal = $connection->fetchAssociative(
+            <<<'SQL'
+                SELECT
+                    action,
+                    adresseIp,
+                    details,
+                    fk_Utilisateur,
+                    fk_Patient,
+                    fk_Ordonnance
+                FROM journal_activite
+                WHERE action = :action
+                  AND fk_Utilisateur = :utilisateur
+                  AND fk_Patient = :patient
+                ORDER BY dateAction DESC
+                LIMIT 1
+            SQL,
+            [
+                'action' => self::ACTION_AUTORISATION,
+                'utilisateur' => $idUtilisateurPatient,
+                'patient' => $idPatient,
+            ]
+        );
+
+        self::assertIsArray(
+            $journal,
+            'La confirmation doit créer un journal d’autorisation.'
+        );
+
+        self::assertSame(
+            self::ACTION_AUTORISATION,
+            (string) $journal['action']
+        );
+
+        self::assertSame(
+            (string) $idUtilisateurPatient,
+            (string) $journal['fk_Utilisateur']
+        );
+
+        self::assertSame(
+            (string) $idPatient,
+            (string) $journal['fk_Patient']
+        );
+
+        /*
+         * L’autorisation concerne une prise en charge,
+         * pas une ordonnance particulière.
+         */
+        self::assertNull(
+            $journal['fk_Ordonnance']
+        );
+
+        self::assertNotSame(
+            '',
+            trim(
+                (string) $journal['adresseIp']
+            )
+        );
+
+        self::assertNotSame(
+            '',
+            trim(
+                (string) $journal['details']
+            )
+        );
+
+        $nombreJournaux = (int) $connection->fetchOne(
+            <<<'SQL'
+                SELECT COUNT(*)
+                FROM journal_activite
+                WHERE action = :action
+                  AND fk_Utilisateur = :utilisateur
+                  AND fk_Patient = :patient
+            SQL,
+            [
+                'action' => self::ACTION_AUTORISATION,
+                'utilisateur' => $idUtilisateurPatient,
+                'patient' => $idPatient,
+            ]
+        );
+
+        self::assertSame(
+            1,
+            $nombreJournaux
+        );
+
+        /*
+         * Protection contre l’utilisation accidentelle
+         * de la base de développement.
+         */
+        self::assertSame(
+            'ordonnlink_test',
+            (string) $connection->fetchOne(
+                'SELECT DATABASE()'
+            )
+        );
+    }
+    public function testPatientRefusePriseEnChargeEtJournalise(): void
+    {
+        $donnees = $this->dataFactory->creer();
+
+        $utilisateurPatient =
+            $donnees['utilisateurPatient'];
+
+        $patient =
+            $donnees['patient'];
+
+        $secondMedecin =
+            $donnees['secondMedecin'];
+
+        $priseEnCharge =
+            $donnees['priseEnCharge'];
+
+        $idUtilisateurPatient =
+            $utilisateurPatient->getIdUtilisateur();
+
+        $idPatient =
+            $patient->getIdPatient();
+
+        $idSecondMedecin =
+            $secondMedecin->getIdMedecin();
+
+        $idPriseEnCharge =
+            $priseEnCharge->getIdPriseEnChargePatient();
+
+        if (
+            $idUtilisateurPatient === null
+            || $idPatient === null
+            || $idSecondMedecin === null
+            || $idPriseEnCharge === null
+        ) {
+            self::fail(
+                'Les données de test doivent être enregistrées.'
+            );
+        }
+
+        $this->client->loginUser(
+            $utilisateurPatient,
+            'main'
+        );
+
+        /*
+     * Le dashboard affiche la demande en attente
+     * et son formulaire réel de refus.
+     */
+        $crawler = $this->client->request(
+            'GET',
+            '/patient/dashboard'
+        );
+
+        self::assertResponseIsSuccessful();
+
+        $urlRefus = sprintf(
+            '/patient/prise-en-charge/%d/refuser',
+            $idPriseEnCharge
+        );
+
+        $formulaires = $crawler->filter(
+            sprintf(
+                'form[action="%s"]',
+                $urlRefus
+            )
+        );
+
+        self::assertCount(
+            1,
+            $formulaires,
+            'Le formulaire de refus doit être affiché.'
+        );
+
+        $formulaire = $formulaires->form();
+
+        self::assertSame(
+            'POST',
+            strtoupper(
+                $formulaire->getMethod()
+            )
+        );
+
+        self::assertTrue(
+            $formulaire->has('_token')
+        );
+
+        self::assertNotSame(
+            '',
+            (string) $formulaire['_token']
+                ->getValue()
+        );
+
+        $this->client->submit(
+            $formulaire
+        );
+
+        self::assertResponseRedirects(
+            '/patient/dashboard'
+        );
+
+        $this->client->followRedirect();
+
+        self::assertResponseIsSuccessful();
+
+        /*
+     * Une demande refusée n’est plus en attente.
+     */
+        self::assertSelectorNotExists(
+            sprintf(
+                'form[action="%s"]',
+                $urlRefus
+            )
+        );
+
+        $connection = $this->entityManager
+            ->getConnection();
+
+        /*
+     * Vérification de la clôture en base.
+     */
+        $priseEnChargeEnBase =
+            $connection->fetchAssociative(
+                <<<'SQL'
+                SELECT
+                    actif,
+                    autorisationConfirmee,
+                    dateAutorisation,
+                    dateFin,
+                    fk_Medecin,
+                    fk_Patient
+                FROM prise_en_charge_patient
+                WHERE idPriseEnChargePatient = :priseEnCharge
+                LIMIT 1
+            SQL,
+                [
+                    'priseEnCharge' => $idPriseEnCharge,
+                ]
+            );
+
+        self::assertIsArray(
+            $priseEnChargeEnBase
+        );
+
+        self::assertSame(
+            0,
+            (int) $priseEnChargeEnBase['actif']
+        );
+
+        self::assertSame(
+            0,
+            (int) $priseEnChargeEnBase['autorisationConfirmee']
+        );
+
+        self::assertNull(
+            $priseEnChargeEnBase['dateAutorisation']
+        );
+
+        self::assertNotNull(
+            $priseEnChargeEnBase['dateFin']
+        );
+
+        self::assertSame(
+            (string) $idSecondMedecin,
+            (string) $priseEnChargeEnBase['fk_Medecin']
+        );
+
+        self::assertSame(
+            (string) $idPatient,
+            (string) $priseEnChargeEnBase['fk_Patient']
+        );
+
+        /*
+     * Un refus réussi doit créer exactement
+     * un journal REFUS_PRISE_EN_CHARGE.
+     */
+        $journal = $connection->fetchAssociative(
+            <<<'SQL'
+            SELECT
+                action,
+                adresseIp,
+                details,
+                fk_Utilisateur,
+                fk_Patient,
+                fk_Ordonnance
+            FROM journal_activite
+            WHERE action = :action
+              AND fk_Utilisateur = :utilisateur
+              AND fk_Patient = :patient
+            ORDER BY dateAction DESC
+            LIMIT 1
+        SQL,
+            [
+                'action' => 'REFUS_PRISE_EN_CHARGE',
+                'utilisateur' => $idUtilisateurPatient,
+                'patient' => $idPatient,
+            ]
+        );
+
+        self::assertIsArray(
+            $journal,
+            'Le refus doit créer un journal d’activité.'
+        );
+
+        self::assertSame(
+            'REFUS_PRISE_EN_CHARGE',
+            (string) $journal['action']
+        );
+
+        self::assertSame(
+            (string) $idUtilisateurPatient,
+            (string) $journal['fk_Utilisateur']
+        );
+
+        self::assertSame(
+            (string) $idPatient,
+            (string) $journal['fk_Patient']
+        );
+
+        self::assertNull(
+            $journal['fk_Ordonnance']
+        );
+
+        self::assertNotSame(
+            '',
+            trim(
+                (string) $journal['adresseIp']
+            )
+        );
+
+        self::assertNotSame(
+            '',
+            trim(
+                (string) $journal['details']
+            )
+        );
+
+        $nombreJournaux = (int) $connection->fetchOne(
+            <<<'SQL'
+            SELECT COUNT(*)
+            FROM journal_activite
+            WHERE action = :action
+              AND fk_Utilisateur = :utilisateur
+              AND fk_Patient = :patient
+        SQL,
+            [
+                'action' => 'REFUS_PRISE_EN_CHARGE',
+                'utilisateur' => $idUtilisateurPatient,
+                'patient' => $idPatient,
+            ]
+        );
+
+        self::assertSame(
+            1,
+            $nombreJournaux
+        );
+
+        self::assertSame(
+            'ordonnlink_test',
+            (string) $connection->fetchOne(
+                'SELECT DATABASE()'
+            )
+        );
+    }
+}
