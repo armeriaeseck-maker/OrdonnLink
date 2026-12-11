@@ -162,6 +162,9 @@ final class PharmacienDashboardControllerTest extends WebTestCase
         $pharmacien =
             $donnees['pharmacien'];
 
+        $patient =
+            $donnees['patient'];
+
         $ordonnance =
             $donnees['ordonnance'];
 
@@ -171,9 +174,17 @@ final class PharmacienDashboardControllerTest extends WebTestCase
         $idPharmacien =
             $pharmacien->getIdPharmacien();
 
+        $idPatient =
+            $patient->getIdPatient();
+
+        $idUtilisateurPharmacien =
+            $utilisateurPharmacien->getIdUtilisateur();
+
         if (
             $idOrdonnance === null
             || $idPharmacien === null
+            || $idPatient === null
+            || $idUtilisateurPharmacien === null
         ) {
             self::fail(
                 'Les données de test doivent être enregistrées.'
@@ -186,9 +197,9 @@ final class PharmacienDashboardControllerTest extends WebTestCase
         );
 
         /*
-         * La consultation doit proposer au pharmacien
-         * un formulaire de délivrance protégé par CSRF.
-         */
+     * La consultation doit proposer au pharmacien
+     * un formulaire de délivrance protégé par CSRF.
+     */
         $crawler = $this->client->request(
             'GET',
             sprintf(
@@ -236,11 +247,6 @@ final class PharmacienDashboardControllerTest extends WebTestCase
             $formulaire
         );
 
-        /*
-         * Après la délivrance, l’ordonnance n’est plus
-         * consultable par le pharmacien. Le contrôleur
-         * redirige donc vers son tableau de bord.
-         */
         self::assertResponseRedirects(
             '/pharmacien/dashboard'
         );
@@ -248,17 +254,20 @@ final class PharmacienDashboardControllerTest extends WebTestCase
         $connection = $this->entityManager
             ->getConnection();
 
+        /*
+     * Vérification de la délivrance créée.
+     */
         $delivrance = $connection->fetchAssociative(
             <<<'SQL'
-                SELECT
-                    statut,
-                    commentaire,
-                    fk_Pharmacien,
-                    fk_Ordonnance
-                FROM delivrance
-                WHERE fk_Ordonnance = :ordonnance
-                LIMIT 1
-            SQL,
+            SELECT
+                statut,
+                commentaire,
+                fk_Pharmacien,
+                fk_Ordonnance
+            FROM delivrance
+            WHERE fk_Ordonnance = :ordonnance
+            LIMIT 1
+        SQL,
             [
                 'ordonnance' => $idOrdonnance,
             ]
@@ -283,12 +292,31 @@ final class PharmacienDashboardControllerTest extends WebTestCase
             (string) $delivrance['fk_Ordonnance']
         );
 
+        $nombreDelivrances = (int) $connection->fetchOne(
+            <<<'SQL'
+            SELECT COUNT(*)
+            FROM delivrance
+            WHERE fk_Ordonnance = :ordonnance
+        SQL,
+            [
+                'ordonnance' => $idOrdonnance,
+            ]
+        );
+
+        self::assertSame(
+            1,
+            $nombreDelivrances
+        );
+
+        /*
+     * Vérification du changement de statut.
+     */
         $statutOrdonnance = $connection->fetchOne(
             <<<'SQL'
-                SELECT statut
-                FROM ordonnance
-                WHERE idOrdonnance = :ordonnance
-            SQL,
+            SELECT statut
+            FROM ordonnance
+            WHERE idOrdonnance = :ordonnance
+        SQL,
             [
                 'ordonnance' => $idOrdonnance,
             ]
@@ -299,34 +327,23 @@ final class PharmacienDashboardControllerTest extends WebTestCase
             (string) $statutOrdonnance
         );
 
-        $nombreDelivrances = (int) $connection->fetchOne(
-            <<<'SQL'
-                SELECT COUNT(*)
-                FROM delivrance
-                WHERE fk_Ordonnance = :ordonnance
-            SQL,
-            [
-                'ordonnance' => $idOrdonnance,
-            ]
-        );
-
-        self::assertSame(
-            1,
-            $nombreDelivrances
-        );
+        /*
+     * Vérification du journal de la délivrance.
+     */
         $journal = $connection->fetchAssociative(
             <<<'SQL'
-        SELECT
-            action,
-            details,
-            fk_Utilisateur,
-            fk_Patient,
-            fk_Ordonnance
-        FROM journal_activite
-        WHERE action = :action
-          AND fk_Ordonnance = :ordonnance
-        LIMIT 1
-    SQL,
+            SELECT
+                action,
+                adresseIp,
+                details,
+                fk_Utilisateur,
+                fk_Patient,
+                fk_Ordonnance
+            FROM journal_activite
+            WHERE action = :action
+              AND fk_Ordonnance = :ordonnance
+            LIMIT 1
+        SQL,
             [
                 'action' => 'DELIVRANCE_ORDONNANCE',
                 'ordonnance' => $idOrdonnance,
@@ -338,6 +355,65 @@ final class PharmacienDashboardControllerTest extends WebTestCase
             'La délivrance réussie doit créer un journal d’activité.'
         );
 
+        self::assertSame(
+            'DELIVRANCE_ORDONNANCE',
+            (string) $journal['action']
+        );
+
+        self::assertSame(
+            (string) $idUtilisateurPharmacien,
+            (string) $journal['fk_Utilisateur']
+        );
+
+        self::assertSame(
+            (string) $idPatient,
+            (string) $journal['fk_Patient']
+        );
+
+        self::assertSame(
+            (string) $idOrdonnance,
+            (string) $journal['fk_Ordonnance']
+        );
+
+        self::assertNotSame(
+            '',
+            trim(
+                (string) $journal['adresseIp']
+            )
+        );
+
+        self::assertNotSame(
+            '',
+            trim(
+                (string) $journal['details']
+            )
+        );
+
+        /*
+     * Une seule journalisation doit être créée.
+     */
+        $nombreJournaux = (int) $connection->fetchOne(
+            <<<'SQL'
+            SELECT COUNT(*)
+            FROM journal_activite
+            WHERE action = :action
+              AND fk_Ordonnance = :ordonnance
+        SQL,
+            [
+                'action' => 'DELIVRANCE_ORDONNANCE',
+                'ordonnance' => $idOrdonnance,
+            ]
+        );
+
+        self::assertSame(
+            1,
+            $nombreJournaux
+        );
+
+        /*
+     * Protection contre toute utilisation accidentelle
+     * de la base de développement.
+     */
         self::assertSame(
             'ordonnlink_test',
             (string) $connection->fetchOne(
@@ -629,6 +705,7 @@ final class PharmacienDashboardControllerTest extends WebTestCase
             )
         );
     }
+
     public function testPharmacienNePeutPasDelivrerAvecJetonCsrfInvalide(): void
     {
         $donnees = $this->dataFactory->creer();
@@ -665,7 +742,8 @@ final class PharmacienDashboardControllerTest extends WebTestCase
         self::assertResponseIsSuccessful();
 
         /*
-     * La route reçoit volontairement un jeton incorrect.
+     * La route reçoit volontairement
+     * un jeton CSRF incorrect.
      */
         $this->client->request(
             'POST',
@@ -685,6 +763,9 @@ final class PharmacienDashboardControllerTest extends WebTestCase
         $connection = $this->entityManager
             ->getConnection();
 
+        /*
+     * Aucune délivrance ne doit être créée.
+     */
         $nombreDelivrances = (int) $connection->fetchOne(
             <<<'SQL'
             SELECT COUNT(*)
@@ -701,6 +782,31 @@ final class PharmacienDashboardControllerTest extends WebTestCase
             $nombreDelivrances
         );
 
+        /*
+     * Un refus CSRF ne doit créer aucun journal
+     * correspondant à une délivrance réussie.
+     */
+        $nombreJournaux = (int) $connection->fetchOne(
+            <<<'SQL'
+            SELECT COUNT(*)
+            FROM journal_activite
+            WHERE action = :action
+              AND fk_Ordonnance = :ordonnance
+        SQL,
+            [
+                'action' => 'DELIVRANCE_ORDONNANCE',
+                'ordonnance' => $idOrdonnance,
+            ]
+        );
+
+        self::assertSame(
+            0,
+            $nombreJournaux
+        );
+
+        /*
+     * Le statut de l’ordonnance doit rester inchangé.
+     */
         $statutOrdonnance = $connection->fetchOne(
             <<<'SQL'
             SELECT statut
@@ -717,6 +823,10 @@ final class PharmacienDashboardControllerTest extends WebTestCase
             (string) $statutOrdonnance
         );
 
+        /*
+     * Protection contre toute utilisation accidentelle
+     * de la base de développement.
+     */
         self::assertSame(
             'ordonnlink_test',
             (string) $connection->fetchOne(
@@ -724,158 +834,182 @@ final class PharmacienDashboardControllerTest extends WebTestCase
             )
         );
     }
-    public function testPharmacienNePeutPasDelivrerUneOrdonnanceArchivee(): void
-    {
-        /*
-     * L’ordonnance est d’abord créée ACTIVE afin
-     * d’obtenir un vrai formulaire et son jeton CSRF.
+
+public function testPharmacienNePeutPasDelivrerUneOrdonnanceArchivee(): void
+{
+    $donnees = $this->dataFactory->creer();
+
+    $utilisateurPharmacien =
+        $donnees['utilisateurPharmacien'];
+
+    $ordonnance =
+        $donnees['ordonnance'];
+
+    $idOrdonnance =
+        $ordonnance->getIdOrdonnance();
+
+    if ($idOrdonnance === null) {
+        self::fail(
+            'L’ordonnance de test doit être enregistrée.'
+        );
+    }
+
+    $this->client->loginUser(
+        $utilisateurPharmacien,
+        'main'
+    );
+
+    $urlConsultation = sprintf(
+        '/ordonnances/%d',
+        $idOrdonnance
+    );
+
+    $urlDelivrance = sprintf(
+        '/pharmacien/ordonnances/%d/delivrer',
+        $idOrdonnance
+    );
+
+    /*
+     * L’ordonnance est encore ACTIVE. Le formulaire
+     * fournit donc un véritable jeton CSRF.
      */
-        $donnees = $this->dataFactory->creer();
+    $crawler = $this->client->request(
+        'GET',
+        $urlConsultation
+    );
 
-        $utilisateurPharmacien =
-            $donnees['utilisateurPharmacien'];
+    self::assertResponseIsSuccessful();
 
-        $ordonnance =
-            $donnees['ordonnance'];
+    $formulaires = $crawler->filter(
+        sprintf(
+            'form[action="%s"]',
+            $urlDelivrance
+        )
+    );
 
-        $idOrdonnance =
-            $ordonnance->getIdOrdonnance();
+    self::assertCount(
+        1,
+        $formulaires
+    );
 
-        if ($idOrdonnance === null) {
-            self::fail(
-                'L’ordonnance de test doit être enregistrée.'
-            );
-        }
+    $formulaire = $formulaires->form();
 
-        $this->client->loginUser(
-            $utilisateurPharmacien,
-            'main'
-        );
+    $jetonCsrf = (string) $formulaire['_token']
+        ->getValue();
 
-        $urlConsultation = sprintf(
-            '/ordonnances/%d',
-            $idOrdonnance
-        );
+    self::assertNotSame(
+        '',
+        $jetonCsrf
+    );
 
-        $urlDelivrance = sprintf(
-            '/pharmacien/ordonnances/%d/delivrer',
-            $idOrdonnance
-        );
-
-        /*
-     * L’ordonnance est encore ACTIVE.
-     * Le formulaire contient donc un jeton CSRF
-     * associé à la session du pharmacien.
-     */
-        $crawler = $this->client->request(
-            'GET',
-            $urlConsultation
-        );
-
-        self::assertResponseIsSuccessful();
-
-        $formulaires = $crawler->filter(
-            sprintf(
-                'form[action="%s"]',
-                $urlDelivrance
-            )
-        );
-
-        self::assertCount(
-            1,
-            $formulaires
-        );
-
-        $formulaire = $formulaires->form();
-
-        $jetonCsrf = (string) $formulaire['_token']
-            ->getValue();
-
-        self::assertNotSame(
-            '',
-            $jetonCsrf
-        );
-
-        /*
+    /*
      * L’ordonnance devient ensuite ARCHIVEE.
      */
-        $ordonnance->setStatut(
-            'ARCHIVEE'
-        );
+    $ordonnance->setStatut(
+        'ARCHIVEE'
+    );
 
-        $this->entityManager->flush();
+    $this->entityManager->flush();
 
-        /*
-     * Une ordonnance ARCHIVEE n’est plus consultable
-     * par le pharmacien.
+    /*
+     * La consultation doit être refusée.
      */
-        $this->client->request(
-            'GET',
-            $urlConsultation
-        );
+    $this->client->request(
+        'GET',
+        $urlConsultation
+    );
 
-        self::assertResponseStatusCodeSame(
-            403
-        );
+    self::assertResponseStatusCodeSame(
+        403
+    );
 
-        /*
-     * Le jeton est valide, mais l’état métier de
-     * l’ordonnance interdit la délivrance.
+    /*
+     * La délivrance directe doit également être refusée,
+     * même avec le véritable jeton CSRF.
      */
-        $this->client->request(
-            'POST',
-            $urlDelivrance,
-            [
-                '_token' => $jetonCsrf,
-            ]
-        );
+    $this->client->request(
+        'POST',
+        $urlDelivrance,
+        [
+            '_token' => $jetonCsrf,
+        ]
+    );
 
-        self::assertResponseStatusCodeSame(
-            403
-        );
+    self::assertResponseStatusCodeSame(
+        403
+    );
 
-        $connection = $this->entityManager
-            ->getConnection();
+    $connection = $this->entityManager
+        ->getConnection();
 
-        $nombreDelivrances = (int) $connection->fetchOne(
-            <<<'SQL'
+    /*
+     * Aucune délivrance ne doit être créée.
+     */
+    $nombreDelivrances = (int) $connection->fetchOne(
+        <<<'SQL'
             SELECT COUNT(*)
             FROM delivrance
             WHERE fk_Ordonnance = :ordonnance
         SQL,
-            [
-                'ordonnance' => $idOrdonnance,
-            ]
-        );
+        [
+            'ordonnance' => $idOrdonnance,
+        ]
+    );
 
-        self::assertSame(
-            0,
-            $nombreDelivrances
-        );
+    self::assertSame(
+        0,
+        $nombreDelivrances
+    );
 
-        $statutOrdonnance = $connection->fetchOne(
-            <<<'SQL'
+    /*
+     * Aucun journal de délivrance réussie
+     * ne doit être créé.
+     */
+    $nombreJournaux = (int) $connection->fetchOne(
+        <<<'SQL'
+            SELECT COUNT(*)
+            FROM journal_activite
+            WHERE action = :action
+              AND fk_Ordonnance = :ordonnance
+        SQL,
+        [
+            'action' => 'DELIVRANCE_ORDONNANCE',
+            'ordonnance' => $idOrdonnance,
+        ]
+    );
+
+    self::assertSame(
+        0,
+        $nombreJournaux
+    );
+
+    /*
+     * Le statut ARCHIVEE doit être conservé.
+     */
+    $statutOrdonnance = $connection->fetchOne(
+        <<<'SQL'
             SELECT statut
             FROM ordonnance
             WHERE idOrdonnance = :ordonnance
         SQL,
-            [
-                'ordonnance' => $idOrdonnance,
-            ]
-        );
+        [
+            'ordonnance' => $idOrdonnance,
+        ]
+    );
 
-        self::assertSame(
-            'ARCHIVEE',
-            (string) $statutOrdonnance
-        );
+    self::assertSame(
+        'ARCHIVEE',
+        (string) $statutOrdonnance
+    );
 
-        self::assertSame(
-            'ordonnlink_test',
-            (string) $connection->fetchOne(
-                'SELECT DATABASE()'
-            )
-        );
-    }
+    self::assertSame(
+        'ordonnlink_test',
+        (string) $connection->fetchOne(
+            'SELECT DATABASE()'
+        )
+    );
+}
+
     public function testPharmacienRechercheUneOrdonnanceParQrCode(): void
     {
         $donnees = $this->dataFactory->creer();
