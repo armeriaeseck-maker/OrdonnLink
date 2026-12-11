@@ -1,0 +1,248 @@
+<?php
+
+namespace App\Tests\Controller;
+
+use App\Entity\Utilisateur;
+use App\Tests\Support\DatabaseTestHelper;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+
+final class AdminUtilisateurControllerTest extends WebTestCase
+{
+    private KernelBrowser $client;
+
+    private EntityManagerInterface $entityManager;
+
+    protected function setUp(): void
+    {
+        $this->client = static::createClient();
+
+        /*
+         * Le noyau reste actif afin de pouvoir vérifier
+         * les données en base après les requêtes HTTP.
+         */
+        $this->client->disableReboot();
+
+        $container = static::getContainer();
+
+        $this->entityManager = $container->get(
+            EntityManagerInterface::class
+        );
+
+        DatabaseTestHelper::reconstruireSchema(
+            $this->entityManager
+        );
+    }
+
+    protected function tearDown(): void
+    {
+        if ($this->entityManager->isOpen()) {
+            $this->entityManager->clear();
+            $this->entityManager->close();
+        }
+
+        parent::tearDown();
+    }
+
+    public function testAdministrateurAccedeAuxUtilisateurs(): void
+    {
+        $suffixe = bin2hex(
+            random_bytes(6)
+        );
+
+        $administrateur = (new Utilisateur())
+            ->setEmail(
+                sprintf(
+                    'administrateur.%s@ordonnlink.test',
+                    $suffixe
+                )
+            )
+            ->setRoles([
+                'ROLE_ADMIN',
+            ])
+            ->setPassword(
+                'hash-test-administrateur'
+            )
+            ->setActif(true);
+
+        $utilisateurCible = (new Utilisateur())
+            ->setEmail(
+                sprintf(
+                    'utilisateur.cible.%s@ordonnlink.test',
+                    $suffixe
+                )
+            )
+            ->setRoles([
+                'ROLE_PATIENT',
+            ])
+            ->setPassword(
+                'hash-test-utilisateur-cible'
+            )
+            ->setActif(true);
+
+        $this->entityManager->persist(
+            $administrateur
+        );
+
+        $this->entityManager->persist(
+            $utilisateurCible
+        );
+
+        $this->entityManager->flush();
+
+        $idAdministrateur =
+            $administrateur->getIdUtilisateur();
+
+        $idUtilisateurCible =
+            $utilisateurCible->getIdUtilisateur();
+
+        if (
+            $idAdministrateur === null
+            || $idUtilisateurCible === null
+        ) {
+            self::fail(
+                'Les utilisateurs de test doivent être enregistrés.'
+            );
+        }
+
+        $this->client->loginUser(
+            $administrateur,
+            'main'
+        );
+
+        /*
+         * Vérification du tableau de bord administrateur.
+         */
+        $this->client->request(
+            'GET',
+            '/admin/dashboard'
+        );
+
+        self::assertResponseIsSuccessful();
+
+        self::assertSelectorTextContains(
+            'h1',
+            'Tableau de bord administrateur'
+        );
+
+        self::assertSelectorTextContains(
+            'body',
+            (string) $administrateur->getEmail()
+        );
+
+        self::assertSelectorTextContains(
+            'body',
+            'Gérer les utilisateurs'
+        );
+
+        /*
+         * Vérification de la liste des utilisateurs.
+         */
+        $crawler = $this->client->request(
+            'GET',
+            '/admin/utilisateurs'
+        );
+
+        self::assertResponseIsSuccessful();
+
+        self::assertSelectorTextContains(
+            'h1',
+            'Gestion des utilisateurs'
+        );
+
+        self::assertSelectorTextContains(
+            'body',
+            (string) $administrateur->getEmail()
+        );
+
+        self::assertSelectorTextContains(
+            'body',
+            (string) $utilisateurCible->getEmail()
+        );
+
+        self::assertSelectorTextContains(
+            'body',
+            'ROLE_ADMIN'
+        );
+
+        self::assertSelectorTextContains(
+            'body',
+            'ROLE_PATIENT'
+        );
+
+        /*
+         * Le compte cible doit posséder un formulaire
+         * permettant de basculer son état.
+         */
+        $urlBasculeCible = sprintf(
+            '/admin/utilisateurs/%d/basculer-etat',
+            $idUtilisateurCible
+        );
+
+        $formulairesCible = $crawler->filter(
+            sprintf(
+                'form[action="%s"]',
+                $urlBasculeCible
+            )
+        );
+
+        self::assertCount(
+            1,
+            $formulairesCible
+        );
+
+        $formulaireCible =
+            $formulairesCible->form();
+
+        self::assertSame(
+            'POST',
+            strtoupper(
+                $formulaireCible->getMethod()
+            )
+        );
+
+        self::assertTrue(
+            $formulaireCible->has('_token')
+        );
+
+        self::assertNotSame(
+            '',
+            (string) $formulaireCible['_token']
+                ->getValue()
+        );
+
+        /*
+         * Aucun formulaire de bascule ne doit être proposé
+         * pour le compte administrateur connecté.
+         */
+        $urlBasculeAdministrateur = sprintf(
+            '/admin/utilisateurs/%d/basculer-etat',
+            $idAdministrateur
+        );
+
+        self::assertCount(
+            0,
+            $crawler->filter(
+                sprintf(
+                    'form[action="%s"]',
+                    $urlBasculeAdministrateur
+                )
+            )
+        );
+
+        self::assertSelectorTextContains(
+            'body',
+            'Compte actuellement connecté'
+        );
+
+        self::assertSame(
+            'ordonnlink_test',
+            (string) $this->entityManager
+                ->getConnection()
+                ->fetchOne(
+                    'SELECT DATABASE()'
+                )
+        );
+    }
+}
