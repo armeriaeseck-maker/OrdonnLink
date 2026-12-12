@@ -8,72 +8,78 @@
   <main>
     <header class="page-header">
       <div>
-        <p class="page-eyebrow">
-          Espace professionnel
-        </p>
+        <p class="page-eyebrow">Espace professionnel</p>
 
         <h1>Espace médecin</h1>
 
         <p class="page-introduction">
           Bienvenue
-          <strong>
-            {{ medecin.prenom }} {{ medecin.nom }}
-          </strong>.
+          <strong>{{ medecin.prenom }} {{ medecin.nom }}</strong>.
         </p>
 
-        <p class="page-meta">
-          Spécialité : {{ medecin.specialite }}
-        </p>
+        <p class="page-meta">Spécialité : {{ medecin.specialite }}</p>
       </div>
 
-      <a
-        class="button button--secondary"
-        href="{{ path('app_logout') }}"
-      >
-        Se déconnecter
-      </a>
+      <a class="button button--secondary" href="{{ path('app_logout') }}">Se déconnecter</a>
     </header>
+
+    <section class="dashboard-summary" aria-labelledby="titre-synthese">
+      <div class="section-header">
+        <div>
+          <p class="section-eyebrow">Synthèse</p>
+
+          <h2 id="titre-synthese">Activité du cabinet</h2>
+
+          <p class="text-muted">Ces indicateurs concernent uniquement votre activité professionnelle.</p>
+        </div>
+      </div>
+
+      <div class="stat-grid">
+        <article class="stat-card">
+          <p class="stat-card__label">Patients suivis</p>
+
+          <p class="stat-card__value">{{ statistiques.patientsSuivis }}</p>
+
+          <p class="stat-card__description">Prises en charge actives et autorisées.</p>
+        </article>
+
+        <article class="stat-card">
+          <p class="stat-card__label">Ordonnances créées</p>
+
+          <p class="stat-card__value">{{ statistiques.ordonnancesTotal }}</p>
+
+          <p class="stat-card__description">Total des ordonnances que vous avez prescrites.</p>
+        </article>
+
+        <article class="stat-card">
+          <p class="stat-card__label">Créées aujourd’hui</p>
+
+          <p class="stat-card__value">{{ statistiques.ordonnancesAujourdhui }}</p>
+
+          <p class="stat-card__description">Ordonnances générées depuis le début de la journée.</p>
+        </article>
+      </div>
+    </section>
 
     <section>
       <div class="section-header">
         <div>
-          <p class="section-eyebrow">
-            Patients
-          </p>
+          <p class="section-eyebrow">Patients</p>
 
           <h2>Rechercher un patient</h2>
 
-          <p class="text-muted">
-            Recherchez un patient existant avant de demander
-            une prise en charge.
-          </p>
+          <p class="text-muted">Recherchez un patient existant avant de demander une prise en charge.</p>
         </div>
       </div>
 
-      <form
-        class="search-form"
-        method="get"
-      >
+      <form class="search-form" method="get">
         <div class="form-field">
-          <label for="recherche">
-            Nom, prénom, email ou numéro de sécurité sociale
-          </label>
+          <label for="recherche">Nom, prénom, email ou numéro de sécurité sociale</label>
 
-          <input
-            type="search"
-            id="recherche"
-            name="recherche"
-            value="{{ recherche }}"
-            minlength="2"
-            autocomplete="off"
-            placeholder="Saisissez au moins deux caractères"
-            required
-          >
+          <input type="search" id="recherche" name="recherche" value="{{ recherche }}" minlength="2" autocomplete="off" placeholder="Saisissez au moins deux caractères" required />
         </div>
 
-        <button type="submit">
-          Rechercher
-        </button>
+        <button type="submit">Rechercher</button>
       </form>
 
       {% if recherche != '' %}
@@ -87,113 +93,68 @@
         </div>
 
         {% if patients is empty %}
-          <div
-            class="empty-state"
-            role="status"
-          >
+          <div class="empty-state" role="status">
             <h3>Aucun patient trouvé</h3>
 
-            <p>
-              Vérifiez les informations saisies ou effectuez
-              une nouvelle recherche.
-            </p>
+            <p>Vérifiez les informations saisies ou effectuez une nouvelle recherche.</p>
 
-            <p class="text-muted">
-              L’ajout d’un nouveau patient sera disponible
-              à une étape ultérieure.
-            </p>
+            <p class="text-muted">L’ajout d’un nouveau patient sera disponible à une étape ultérieure.</p>
           </div>
         {% else %}
-          <div
-            class="table-wrapper"
-            tabindex="0"
-            aria-label="Résultats de la recherche patient"
-          >
+          <div class="table-wrapper" tabindex="0" aria-label="Résultats de la recherche patient">
             <table>
               <thead>
                 <tr>
                   <th scope="col">Nom</th>
+
                   <th scope="col">Prénom</th>
+
                   <th scope="col">Email</th>
+
                   <th scope="col">Date de naissance</th>
+
                   <th scope="col">Prise en charge</th>
+
                   <th scope="col">Actions</th>
                 </tr>
               </thead>
 
               <tbody>
                 {% for patient in patients %}
-                  {% set etat = etatsPriseEnCharge[
-                    patient.idPatient
-                  ]|default('absente') %}
+                  {% set etat = etatsPriseEnCharge[patient.idPatient]|default('absente') %}
 
                   <tr>
                     <td data-label="Nom">
                       <strong>{{ patient.nom }}</strong>
                     </td>
 
-                    <td data-label="Prénom">
-                      {{ patient.prenom }}
-                    </td>
+                    <td data-label="Prénom">{{ patient.prenom }}</td>
 
                     <td data-label="Email">
-                      <a
-                        href="mailto:{{ patient.utilisateur.email }}"
-                      >
-                        {{ patient.utilisateur.email }}
-                      </a>
+                      <a href="mailto:{{ patient.utilisateur.email }}">{{ patient.utilisateur.email }}</a>
                     </td>
 
-                    <td data-label="Date de naissance">
-                      {{ patient.dateNaissance|date('d/m/Y') }}
-                    </td>
+                    <td data-label="Date de naissance">{{ patient.dateNaissance|date('d/m/Y') }}</td>
 
                     <td data-label="Prise en charge">
                       {% if etat == 'absente' %}
-                        <span class="badge badge--neutral">
-                          Aucune demande
-                        </span>
+                        <span class="badge badge--neutral">Aucune demande</span>
                       {% elseif etat == 'en_attente' %}
-                        <span class="badge badge--warning">
-                          En attente d’autorisation
-                        </span>
+                        <span class="badge badge--warning">En attente d’autorisation</span>
                       {% elseif etat == 'autorisee' %}
-                        <span class="badge badge--success">
-                          Autorisée
-                        </span>
+                        <span class="badge badge--success">Autorisée</span>
                       {% elseif etat == 'cloturee' %}
-                        <span class="badge badge--muted">
-                          Clôturée
-                        </span>
+                        <span class="badge badge--muted">Clôturée</span>
                       {% else %}
-                        <span class="badge badge--danger">
-                          État inconnu
-                        </span>
+                        <span class="badge badge--danger">État inconnu</span>
                       {% endif %}
                     </td>
 
                     <td data-label="Actions">
                       <div class="table-actions">
-                        {% if etat == 'absente'
-                          or etat == 'cloturee' %}
-
-                          <form
-                            method="post"
-                            action="{{ path(
-                              'app_medecin_prise_en_charge_demander',
-                              {
-                                idPatient: patient.idPatient
-                              }
-                            ) }}"
-                          >
-                            <input
-                              type="hidden"
-                              name="_token"
-                              value="{{ csrf_token(
-                                'demander-prise-en-charge-'
-                                ~ patient.idPatient
-                              ) }}"
-                            >
+                        {% if etat == 'absente' or etat == 'cloturee' %}
+                          <form method="post" action="{{ path('app_medecin_prise_en_charge_demander', { idPatient: patient.idPatient }) }}">
+                            <input type="hidden" name="_token" value="{{ csrf_token('demander-prise-en-charge-' ~ patient.idPatient) }}" />
 
                             <button type="submit">
                               {% if etat == 'cloturee' %}
@@ -203,39 +164,12 @@
                               {% endif %}
                             </button>
                           </form>
-
                         {% elseif etat == 'en_attente' %}
-
-                          <span class="text-muted">
-                            Demande en attente
-                          </span>
-
+                          <span class="text-muted">Demande en attente</span>
                         {% elseif etat == 'autorisee' %}
+                          <a class="button button--secondary" href="{{ path('app_medecin_patient_historique', { idPatient: patient.idPatient }) }}">Consulter l’historique</a>
 
-                          <a
-                            class="button button--secondary"
-                            href="{{ path(
-                              'app_medecin_patient_historique',
-                              {
-                                idPatient: patient.idPatient
-                              }
-                            ) }}"
-                          >
-                            Consulter l’historique
-                          </a>
-
-                          <a
-                            class="button"
-                            href="{{ path(
-                              'app_medecin_ordonnance_new',
-                              {
-                                idPatient: patient.idPatient
-                              }
-                            ) }}"
-                          >
-                            Créer une ordonnance
-                          </a>
-
+                          <a class="button" href="{{ path('app_medecin_ordonnance_new', { idPatient: patient.idPatient }) }}">Créer une ordonnance</a>
                         {% endif %}
                       </div>
                     </td>

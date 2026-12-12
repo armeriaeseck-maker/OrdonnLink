@@ -14,12 +14,16 @@ use Doctrine\Persistence\ManagerRegistry;
 class PriseEnChargePatientRepository extends ServiceEntityRepository
 {
     public const ETAT_ABSENTE = 'absente';
+
     public const ETAT_EN_ATTENTE = 'en_attente';
+
     public const ETAT_AUTORISEE = 'autorisee';
+
     public const ETAT_CLOTUREE = 'cloturee';
 
-    public function __construct(ManagerRegistry $registry)
-    {
+    public function __construct(
+        ManagerRegistry $registry
+    ) {
         parent::__construct(
             $registry,
             PriseEnChargePatient::class
@@ -40,10 +44,11 @@ class PriseEnChargePatientRepository extends ServiceEntityRepository
         Medecin $medecin,
         Patient $patient
     ): string {
-        $priseEnCharge = $this->trouverPourMedecinEtPatient(
-            $medecin,
-            $patient
-        );
+        $priseEnCharge =
+            $this->trouverPourMedecinEtPatient(
+                $medecin,
+                $patient
+            );
 
         if ($priseEnCharge === null) {
             return self::ETAT_ABSENTE;
@@ -53,7 +58,10 @@ class PriseEnChargePatientRepository extends ServiceEntityRepository
             return self::ETAT_CLOTUREE;
         }
 
-        if (!$priseEnCharge->isAutorisationConfirmee()) {
+        if (
+            !$priseEnCharge
+                ->isAutorisationConfirmee()
+        ) {
             return self::ETAT_EN_ATTENTE;
         }
 
@@ -82,7 +90,9 @@ class PriseEnChargePatientRepository extends ServiceEntityRepository
                 'actif' => true,
                 'autorisationConfirmee' => false,
             ],
-            ['dateDebut' => 'DESC']
+            [
+                'dateDebut' => 'DESC',
+            ]
         );
     }
 
@@ -98,7 +108,9 @@ class PriseEnChargePatientRepository extends ServiceEntityRepository
                 'actif' => true,
                 'autorisationConfirmee' => true,
             ],
-            ['dateDebut' => 'DESC']
+            [
+                'dateDebut' => 'DESC',
+            ]
         );
     }
 
@@ -114,7 +126,9 @@ class PriseEnChargePatientRepository extends ServiceEntityRepository
                 'actif' => true,
                 'autorisationConfirmee' => true,
             ],
-            ['dateDebut' => 'DESC']
+            [
+                'dateDebut' => 'DESC',
+            ]
         );
     }
 
@@ -124,23 +138,88 @@ class PriseEnChargePatientRepository extends ServiceEntityRepository
     public function trouverPatientsAutorisesPourMedecin(
         Medecin $medecin
     ): array {
-        return $this->createQueryBuilder('priseEnCharge')
+        return $this->createQueryBuilder(
+            'priseEnCharge'
+        )
             ->select('patient')
             ->innerJoin(
                 'priseEnCharge.patient',
                 'patient'
             )
-            ->andWhere('priseEnCharge.medecin = :medecin')
-            ->andWhere('priseEnCharge.actif = :actif')
+            ->andWhere(
+                'priseEnCharge.medecin = :medecin'
+            )
+            ->andWhere(
+                'priseEnCharge.actif = :actif'
+            )
             ->andWhere(
                 'priseEnCharge.autorisationConfirmee = :autorisee'
             )
-            ->setParameter('medecin', $medecin)
-            ->setParameter('actif', true)
-            ->setParameter('autorisee', true)
-            ->orderBy('patient.nom', 'ASC')
-            ->addOrderBy('patient.prenom', 'ASC')
+            ->setParameter(
+                'medecin',
+                $medecin
+            )
+            ->setParameter(
+                'actif',
+                true
+            )
+            ->setParameter(
+                'autorisee',
+                true
+            )
+            ->orderBy(
+                'patient.nom',
+                'ASC'
+            )
+            ->addOrderBy(
+                'patient.prenom',
+                'ASC'
+            )
             ->getQuery()
             ->getResult();
+    }
+
+    /**
+     * Compte uniquement les patients dont la prise en charge
+     * est active et confirmée pour le médecin concerné.
+     */
+    public function compterPatientsAutorisesPourMedecin(
+        Medecin $medecin
+    ): int {
+        $resultat = $this->createQueryBuilder(
+            'priseEnCharge'
+        )
+            ->select(
+                'COUNT(DISTINCT patient.idPatient)'
+            )
+            ->innerJoin(
+                'priseEnCharge.patient',
+                'patient'
+            )
+            ->andWhere(
+                'priseEnCharge.medecin = :medecin'
+            )
+            ->andWhere(
+                'priseEnCharge.actif = :actif'
+            )
+            ->andWhere(
+                'priseEnCharge.autorisationConfirmee = :autorisee'
+            )
+            ->setParameter(
+                'medecin',
+                $medecin
+            )
+            ->setParameter(
+                'actif',
+                true
+            )
+            ->setParameter(
+                'autorisee',
+                true
+            )
+            ->getQuery()
+            ->getSingleScalarResult();
+
+        return (int) $resultat;
     }
 }

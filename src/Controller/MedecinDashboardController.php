@@ -5,6 +5,7 @@ namespace App\Controller;
 use App\Entity\Patient;
 use App\Entity\Utilisateur;
 use App\Repository\MedecinRepository;
+use App\Repository\OrdonnanceRepository;
 use App\Repository\PatientRepository;
 use App\Repository\PriseEnChargePatientRepository;
 use App\Service\PriseEnChargeService;
@@ -28,7 +29,8 @@ final class MedecinDashboardController extends AbstractController
         Request $request,
         MedecinRepository $medecinRepository,
         PatientRepository $patientRepository,
-        PriseEnChargePatientRepository $priseEnChargeRepository
+        PriseEnChargePatientRepository $priseEnChargeRepository,
+        OrdonnanceRepository $ordonnanceRepository
     ): Response {
         $utilisateur = $this->getUser();
 
@@ -48,15 +50,46 @@ final class MedecinDashboardController extends AbstractController
             );
         }
 
+        /*
+         * Les statistiques sont calculées uniquement pour
+         * le médecin actuellement authentifié.
+         *
+         * Elles ne contiennent aucune donnée médicale
+         * sensible ni aucune information appartenant à
+         * un autre médecin.
+         */
+        $statistiques = [
+            'patientsSuivis' =>
+            $priseEnChargeRepository
+                ->compterPatientsAutorisesPourMedecin(
+                    $medecin
+                ),
+            'ordonnancesTotal' =>
+            $ordonnanceRepository
+                ->compterPourMedecin(
+                    $medecin
+                ),
+            'ordonnancesAujourdhui' =>
+            $ordonnanceRepository
+                ->compterCreeesAujourdhuiPourMedecin(
+                    $medecin
+                ),
+        ];
+
         $recherche = trim(
-            (string) $request->query->get('recherche', '')
+            (string) $request->query->get(
+                'recherche',
+                ''
+            )
         );
 
         $patients = [];
 
         if ($recherche !== '') {
             $patients = $patientRepository
-                ->rechercherPourMedecin($recherche);
+                ->rechercherPourMedecin(
+                    $recherche
+                );
         }
 
         $etatsPriseEnCharge = [];
@@ -69,7 +102,8 @@ final class MedecinDashboardController extends AbstractController
             }
 
             $etatsPriseEnCharge[$idPatient] =
-                $priseEnChargeRepository->determinerEtat(
+                $priseEnChargeRepository
+                ->determinerEtat(
                     $medecin,
                     $patient
                 );
@@ -79,9 +113,11 @@ final class MedecinDashboardController extends AbstractController
             'medecin_dashboard/index.html.twig',
             [
                 'medecin' => $medecin,
+                'statistiques' => $statistiques,
                 'recherche' => $recherche,
                 'patients' => $patients,
-                'etatsPriseEnCharge' => $etatsPriseEnCharge,
+                'etatsPriseEnCharge' =>
+                $etatsPriseEnCharge,
             ]
         );
     }
@@ -89,7 +125,9 @@ final class MedecinDashboardController extends AbstractController
     #[Route(
         '/patient/{idPatient}/prise-en-charge/demander',
         name: 'app_medecin_prise_en_charge_demander',
-        requirements: ['idPatient' => '\d+'],
+        requirements: [
+            'idPatient' => '\d+',
+        ],
         methods: ['POST']
     )]
     public function demanderPriseEnCharge(
@@ -117,12 +155,22 @@ final class MedecinDashboardController extends AbstractController
             );
         }
 
+        $idPatient = $patient->getIdPatient();
+
+        if ($idPatient === null) {
+            throw $this->createNotFoundException(
+                'Le patient demandé est introuvable.'
+            );
+        }
+
         $identifiantCsrf = sprintf(
             'demander-prise-en-charge-%d',
-            $patient->getIdPatient()
+            $idPatient
         );
 
-        $jetonCsrf = $request->request->getString('_token');
+        $jetonCsrf = $request->request->getString(
+            '_token'
+        );
 
         if (
             !$this->isCsrfTokenValid(

@@ -1655,4 +1655,112 @@ public function testPriseEnChargeDejaAutoriseeResteInchangee(): void
         )
     );
 }
-}
+    public function testDashboardAfficheDesStatistiquesLimiteesAuMedecinConnecte(): void
+    {
+        $donnees = $this->dataFactory->creer(
+            autoriserSecondMedecin: true
+        );
+
+        $utilisateurPrescripteur =
+            $donnees['utilisateurPrescripteur'];
+
+        $utilisateurSecondMedecin =
+            $donnees['utilisateurSecondMedecin'];
+
+        /*
+         * Le médecin prescripteur possède l’ordonnance
+         * initiale, mais aucune prise en charge autorisée
+         * n’est enregistrée à son nom dans cette fabrique.
+         */
+        $this->client->loginUser(
+            $utilisateurPrescripteur,
+            'main'
+        );
+
+        $this->client->request(
+            'GET',
+            '/medecin/dashboard'
+        );
+
+        self::assertResponseIsSuccessful();
+
+        self::assertSelectorCount(
+            3,
+            '.stat-card'
+        );
+
+        self::assertSelectorTextContains(
+            '.stat-card:nth-child(1)',
+            'Patients suivis'
+        );
+
+        self::assertSelectorTextContains(
+            '.stat-card:nth-child(1) .stat-card__value',
+            '0'
+        );
+
+        self::assertSelectorTextContains(
+            '.stat-card:nth-child(2)',
+            'Ordonnances créées'
+        );
+
+        self::assertSelectorTextContains(
+            '.stat-card:nth-child(2) .stat-card__value',
+            '1'
+        );
+
+        self::assertSelectorTextContains(
+            '.stat-card:nth-child(3)',
+            'Créées aujourd’hui'
+        );
+
+        self::assertSelectorTextContains(
+            '.stat-card:nth-child(3) .stat-card__value',
+            '1'
+        );
+
+        /*
+         * Le second médecin suit le patient, mais aucune
+         * ordonnance ne lui appartient dans ces données.
+         */
+        $this->client->loginUser(
+            $utilisateurSecondMedecin,
+            'main'
+        );
+
+        $this->client->request(
+            'GET',
+            '/medecin/dashboard'
+        );
+
+        self::assertResponseIsSuccessful();
+
+        self::assertSelectorCount(
+            3,
+            '.stat-card'
+        );
+
+        self::assertSelectorTextContains(
+            '.stat-card:nth-child(1) .stat-card__value',
+            '1'
+        );
+
+        self::assertSelectorTextContains(
+            '.stat-card:nth-child(2) .stat-card__value',
+            '0'
+        );
+
+        self::assertSelectorTextContains(
+            '.stat-card:nth-child(3) .stat-card__value',
+            '0'
+        );
+
+        self::assertSame(
+            'ordonnlink_test',
+            (string) $this->entityManager
+                ->getConnection()
+                ->fetchOne(
+                    'SELECT DATABASE()'
+                )
+        );
+    }}

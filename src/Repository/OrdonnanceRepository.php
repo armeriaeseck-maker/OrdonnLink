@@ -2,6 +2,7 @@
 
 namespace App\Repository;
 
+use App\Entity\Medecin;
 use App\Entity\Ordonnance;
 use App\Entity\Patient;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
@@ -14,8 +15,9 @@ class OrdonnanceRepository extends ServiceEntityRepository
 {
     private const LIMITE_HISTORIQUE = 100;
 
-    public function __construct(ManagerRegistry $registry)
-    {
+    public function __construct(
+        ManagerRegistry $registry
+    ) {
         parent::__construct(
             $registry,
             Ordonnance::class
@@ -32,8 +34,12 @@ class OrdonnanceRepository extends ServiceEntityRepository
         Patient $patient,
         int $limite = self::LIMITE_HISTORIQUE
     ): array {
-        return $this->createQueryBuilder('ordonnance')
-            ->addSelect('medecin')
+        return $this->createQueryBuilder(
+            'ordonnance'
+        )
+            ->addSelect(
+                'medecin'
+            )
             ->innerJoin(
                 'ordonnance.medecin',
                 'medecin'
@@ -50,7 +56,9 @@ class OrdonnanceRepository extends ServiceEntityRepository
                 'DESC'
             )
             ->setMaxResults(
-                $this->normaliserLimite($limite)
+                $this->normaliserLimite(
+                    $limite
+                )
             )
             ->getQuery()
             ->getResult();
@@ -64,7 +72,9 @@ class OrdonnanceRepository extends ServiceEntityRepository
         string $qrCode
     ): ?Ordonnance {
         $qrCodeNormalise = strtolower(
-            trim($qrCode)
+            trim(
+                $qrCode
+            )
         );
 
         /*
@@ -89,8 +99,103 @@ class OrdonnanceRepository extends ServiceEntityRepository
         ]);
     }
 
-    private function normaliserLimite(int $limite): int
-    {
+    /**
+     * Compte toutes les ordonnances créées par le médecin.
+     */
+    public function compterPourMedecin(
+        Medecin $medecin
+    ): int {
+        $resultat = $this->createQueryBuilder(
+            'ordonnance'
+        )
+            ->select(
+                'COUNT(ordonnance.idOrdonnance)'
+            )
+            ->andWhere(
+                'ordonnance.medecin = :medecin'
+            )
+            ->setParameter(
+                'medecin',
+                $medecin
+            )
+            ->getQuery()
+            ->getSingleScalarResult();
+
+        return (int) $resultat;
+    }
+
+    /**
+     * Compte les ordonnances créées par le médecin
+     * pendant la journée courante en Europe/Paris.
+     */
+    public function compterCreeesAujourdhuiPourMedecin(
+        Medecin $medecin,
+        ?\DateTimeImmutable $maintenant = null
+    ): int {
+        $fuseauHoraire = new \DateTimeZone(
+            'Europe/Paris'
+        );
+
+        $maintenant ??= new \DateTimeImmutable(
+            'now',
+            $fuseauHoraire
+        );
+
+        /*
+         * La valeur éventuellement fournie est convertie
+         * dans le fuseau métier avant de calculer les
+         * bornes de la journée.
+         */
+        $maintenantParis = $maintenant->setTimezone(
+            $fuseauHoraire
+        );
+
+        $debutJournee = $maintenantParis->setTime(
+            0,
+            0,
+            0
+        );
+
+        $debutJourneeSuivante = $debutJournee->modify(
+            '+1 day'
+        );
+
+        $resultat = $this->createQueryBuilder(
+            'ordonnance'
+        )
+            ->select(
+                'COUNT(ordonnance.idOrdonnance)'
+            )
+            ->andWhere(
+                'ordonnance.medecin = :medecin'
+            )
+            ->andWhere(
+                'ordonnance.dateCreation >= :debutJournee'
+            )
+            ->andWhere(
+                'ordonnance.dateCreation < :debutJourneeSuivante'
+            )
+            ->setParameter(
+                'medecin',
+                $medecin
+            )
+            ->setParameter(
+                'debutJournee',
+                $debutJournee
+            )
+            ->setParameter(
+                'debutJourneeSuivante',
+                $debutJourneeSuivante
+            )
+            ->getQuery()
+            ->getSingleScalarResult();
+
+        return (int) $resultat;
+    }
+
+    private function normaliserLimite(
+        int $limite
+    ): int {
         return max(
             1,
             min(
